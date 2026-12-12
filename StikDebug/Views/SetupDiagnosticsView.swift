@@ -595,7 +595,7 @@ struct SetupDiagnosticsView: View {
         switch pairingState {
         case .present: return .green
         case .invalid: return .red
-        case .checking, .missing: return .orange
+        case .checking, .missing, .incomplete: return .orange
         }
     }
 
