@@ -239,7 +239,12 @@ private struct RecentPlaceInfo: View {
             }
         }
         .task(id: coordinate.id) {
-            info = await PlaceInfoResolver.shared.resolve(coordinate)
+            let resolved = await PlaceInfoResolver.shared.resolve(coordinate)
+            guard !Task.isCancelled else { return }
+            info = resolved
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: coordinate), !Task.isCancelled {
+                info = updated
+            }
         }
     }
 

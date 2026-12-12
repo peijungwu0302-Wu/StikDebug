@@ -112,6 +112,8 @@ The **My** tab manages favorite places, recent locations, and saved routes. Favo
 
 Under **Settings → Interface**, choose Traditional Chinese or English, System / Light / Dark appearance, and Smaller, Standard, Larger, or Follow System coordinate text. The coordinate-text preference applies only to read-only exact-coordinate displays; it does not change place names, routes, buttons, ordinary text, or coordinate-entry fields.
 
+Open Settings → Storage to see cached place counts and database size. There is no default limit or expiration. Set a size limit or refresh interval, or request updates on next use. Clearing this cache preserves favorites, recent places and routes.
+
 ## Optional Health Sync
 
 Health Sync can calculate steps from elapsed time or distance during route playback and attempt to write them to Apple Health. It is optional; step writing requires usable HealthKit capability in the current signing configuration and user authorization. Some free sideloading signatures do not include the required HealthKit entitlement, so step sync may be unavailable. This does not affect single-point location, route playback, or any location feature. Single-point teleports do not record steps.

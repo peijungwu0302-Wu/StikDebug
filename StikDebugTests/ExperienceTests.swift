@@ -63,21 +63,110 @@ struct ExperienceTests {
         #expect(!pending.canRecheck(at: now.addingTimeInterval(-1), version: "1"))
     }
 
-    @Test func cacheDropsExpiredAndRetainsNewestEntries() {
-        let now = Date(timeIntervalSince1970: 5000000)
-        func entry(_ age: Double) -> PlaceInfo {
-            PlaceInfo(coordinate: RouteCoordinate(latitude: 25, longitude: 121), displayName: nil,
-                      country: nil, countryCode: nil, administrativeArea: nil, locality: nil,
-                      subLocality: nil, timeZoneIdentifier: nil, resolvedAt: now.addingTimeInterval(-age))
+    @Test func unlimitedDefaultsAndExplicitRefreshPolicy() throws {
+        let name = UUID().uuidString
+        let settings = try #require(UserDefaults(suiteName: name))
+        defer { settings.removePersistentDomain(forName: name) }
+        let initial = PlaceCachePolicy(defaults: settings)
+        #expect(initial.megabytes == 0)
+        #expect(initial.days == 0)
+        #expect(!initial.needsRefresh(.distantPast, now: .now))
+        settings.set(180, forKey: PlaceCachePolicy.intervalKey)
+        settings.set(50, forKey: PlaceCachePolicy.limitKey)
+        let configured = PlaceCachePolicy(defaults: settings)
+        let now = Date()
+        #expect(configured.megabytes == 50)
+        #expect(configured.needsRefresh(now.addingTimeInterval(-180 * 86400), now: now))
+        #expect(!configured.needsRefresh(now.addingTimeInterval(-179 * 86400), now: now))
+    }
+
+    private func place(_ label: String, date: Date) -> PlaceInfo {
+        PlaceInfo(coordinate: RouteCoordinate(latitude: 25, longitude: 121), displayName: label,
+                  country: nil, countryCode: nil, administrativeArea: nil, locality: nil,
+                  subLocality: nil, timeZoneIdentifier: "Asia/Taipei", resolvedAt: date)
+    }
+
+    @Test func migrationSurvivesRelaunchAndCleanupNeverResurrects() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let legacy = directory.appendingPathComponent("place-info.json")
+        let now = Date()
+        let old = place("Old", date: now.addingTimeInterval(-400 * 86400))
+        let data = try JSONEncoder().encode(["a": old, "b": old])
+        try data.write(to: legacy)
+        let cutoff = now.addingTimeInterval(-90 * 86400)
+        do {
+            let db = try PlaceCacheDatabase(directory: directory, maxBytes: 0)
+            #expect(!FileManager.default.fileExists(atPath: legacy.path))
+            let hit = try db.lookup("a", now: now)
+            #expect(hit?.value == old)
+            let stats = try db.stats(before: cutoff)
+            #expect(stats.count == 2 && stats.removable == 1)
+            #expect(stats.bytes > 0 && stats.estimatedBytes > 0)
+            try db.clear(before: cutoff)
         }
-        let small = PlaceInfoResolver.trimmed(["expired": entry(2592000), "current": entry(0)], now: now)
-        #expect(small.count == 1)
-        #expect(small["current"] != nil)
-        let many = Dictionary(uniqueKeysWithValues: (0...500).map { (String($0), entry(Double($0))) })
-        let trimmed = PlaceInfoResolver.trimmed(many, now: now)
-        #expect(trimmed.count == 500)
-        #expect(trimmed["500"] == nil)
-        #expect(trimmed["0"] != nil)
+        try data.write(to: legacy)
+        let reopened = try PlaceCacheDatabase(directory: directory, maxBytes: 0)
+        let remaining = try reopened.stats(before: cutoff)
+        #expect(remaining.count == 1)
+        #expect(try reopened.lookup("b", now: now) == nil)
+        try reopened.clear(before: nil)
+        let cleared = try reopened.stats(before: cutoff)
+        #expect(cleared.count == 0)
+    }
+
+    @Test func unlimitedBeyond500ThenTrimPreservesPreferredAndRecent() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let now = Date()
+        let records = Dictionary(uniqueKeysWithValues: (0...520).map { i in
+            (String(i), place(String(repeating: "x", count: 400), date: now.addingTimeInterval(Double(-i))))
+        })
+        try JSONEncoder().encode(records).write(to: directory.appendingPathComponent("place-info.json"))
+        let db = try PlaceCacheDatabase(directory: directory, maxBytes: 0, protectedKeys: ["520"])
+        let before = try db.stats(before: now)
+        #expect(before.count == 521)
+        try db.setLimit(before.bytes / 2)
+        let after = try db.stats(before: now)
+        #expect(after.bytes <= before.bytes / 2)
+        #expect(try db.lookup("520", now: now) != nil)
+        #expect(try db.lookup("0", now: now) != nil)
+        #expect(try db.lookup("519", now: now) == nil)
+    }
+
+    @Test func staleDataReturnsImmediatelyAndFailureKeepsOldValue() async throws {
+        for fail in [true, false] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let old = place("Old", date: Date(timeIntervalSince1970: 100))
+            try JSONEncoder().encode(["250000:1210000": old]).write(to: directory.appendingPathComponent("place-info.json"))
+            let client = CacheTestClient(fails: fail)
+            let resolver = PlaceInfoResolver(cacheURL: directory, geocoder: client)
+            try await resolver.markForRefresh()
+            let immediate = await resolver.resolve(old.coordinate, debounceNanoseconds: 0)
+            #expect(immediate == old)
+            _ = await resolver.pendingResult(for: old.coordinate)
+            let stored = await resolver.cached(old.coordinate)
+            #expect(stored?.displayName == (fail ? "Old" : "New"))
+            #expect(await client.calls == 1)
+        }
+    }
+
+    @Test func cleanupBlocksLateWrite() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = CacheTestClient(fails: false, blocked: true)
+        let resolver = PlaceInfoResolver(cacheURL: directory, geocoder: client)
+        let coordinate = RouteCoordinate(latitude: 25, longitude: 121)
+        let pending = Task { await resolver.resolve(coordinate, debounceNanoseconds: 0) }
+        for await _ in client.started { break }
+        try await resolver.clearCache(before: nil)
+        await client.release()
+        _ = await pending.value
+        #expect(await resolver.cached(coordinate) == nil)
     }
 
     @MainActor @Test func staleDiscoveryCannotPublish() {
@@ -166,5 +255,38 @@ struct ExperienceTests {
         #expect(copy.lastUsedAt == nil)
         #expect(model.savedRoutes.contains(copy))
         #expect(model.simulationMode == .idle)
+    }
+}
+
+private actor CacheTestClient: PlaceGeocodingClient {
+    let fails: Bool
+    let blocked: Bool
+    private(set) var calls = 0
+    nonisolated let started: AsyncStream<Bool>
+    private let signal: AsyncStream<Bool>.Continuation
+    private var gate: CheckedContinuation<Void, Never>?
+
+    init(fails: Bool, blocked: Bool = false) {
+        self.fails = fails
+        self.blocked = blocked
+        let pair = AsyncStream<Bool>.makeStream()
+        started = pair.stream
+        signal = pair.continuation
+    }
+
+    func release() { gate?.resume(); gate = nil }
+
+    func reverseGeocode(_ coordinate: RouteCoordinate) async throws -> PlaceGeocodingResult? {
+        calls += 1
+        if blocked {
+            await withCheckedContinuation { continuation in
+                gate = continuation
+                signal.yield(true)
+            }
+        }
+        if fails { return nil }
+        return PlaceGeocodingResult(displayName: "New", country: nil, countryCode: nil,
+                                    administrativeArea: nil, locality: nil, subLocality: nil,
+                                    timeZoneIdentifier: "Asia/Taipei")
     }
 }

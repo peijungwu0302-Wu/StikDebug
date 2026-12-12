@@ -106,21 +106,64 @@ enum PlaceInfoRequestScope: Sendable {
 
 actor PlaceInfoResolver {
     static let shared = PlaceInfoResolver()
-    static func isFresh(_ date: Date, now: Date) -> Bool {
-        date <= now && now.timeIntervalSince(date) < 30 * 24 * 3600
-    }
+    private var database: PlaceCacheDatabase?
+    private var favoriteKeys = Set<String>()
+    private var retryAfter: [String: Date] = [:]
+    private let defaults: UserDefaults
+    private let cacheDirectory: URL
+    private var writeGeneration = UUID()
+    private var lastOpenFailure: Date?
 
-    static func trimmed(_ entries: [String: PlaceInfo], now: Date) -> [String: PlaceInfo] {
-        let fresh = entries.filter { isFresh($0.value.resolvedAt, now: now) }
-        guard fresh.count > 500 else { return fresh }
-        let newest = fresh.sorted {
-            if $0.value.resolvedAt == $1.value.resolvedAt { return $0.key < $1.key }
-            return $0.value.resolvedAt > $1.value.resolvedAt
+    private func storage() throws -> PlaceCacheDatabase {
+        if let database { return database }
+        if let lastOpenFailure, Date().timeIntervalSince(lastOpenFailure) < 10 {
+            throw PlaceCacheDatabase.Failure.storage
         }
-        return Dictionary(uniqueKeysWithValues: newest.prefix(500).map { ($0.key, $0.value) })
+        do {
+            let store = try PlaceCacheDatabase(directory: cacheDirectory,
+                maxBytes: PlaceCachePolicy(defaults: defaults).megabytes * 1_000_000, protectedKeys: favoriteKeys)
+            database = store
+            lastOpenFailure = nil
+            return store
+        } catch {
+            lastOpenFailure = .now
+            throw error
+        }
     }
 
-    private var memory: [String: PlaceInfo] = [:]
+    func prioritize(_ coordinates: [RouteCoordinate]) {
+        favoriteKeys = Set(coordinates.filter(\.isValid).map { cacheKey($0) })
+        database?.favorites = favoriteKeys
+    }
+
+    func statistics(before date: Date) throws -> PlaceCacheStats {
+        lastOpenFailure = nil
+        return try storage().stats(before: date)
+    }
+
+    func setCapacity(_ mb: Int) throws {
+        guard PlaceCachePolicy.limits.contains(mb) else { throw PlaceCacheDatabase.Failure.storage }
+        try storage().setLimit(mb * 1_000_000)
+        defaults.set(mb, forKey: PlaceCachePolicy.limitKey)
+    }
+
+    func clearCache(before date: Date?) throws {
+        try storage().clear(before: date)
+        writeGeneration = UUID()
+        retryAfter.removeAll()
+    }
+
+    func markForRefresh() throws {
+        try storage().markForRefresh()
+        retryAfter.removeAll()
+    }
+
+    func pendingResult(for coordinate: RouteCoordinate) async -> PlaceInfo? {
+        guard coordinate.isValid else { return nil }
+        if let task = inFlight[cacheKey(coordinate)] { return await task.value }
+        return cached(coordinate)
+    }
+
     private var inFlight: [String: Task<PlaceInfo?, Never>] = [:]
     private var inFlightTokens: [String: UUID] = [:]
     private var selectedTask: Task<PlaceInfo?, Never>?
@@ -128,15 +171,14 @@ actor PlaceInfoResolver {
     private var selectedToken: UUID?
     private var geocodeTail: Task<Void, Never>?
     private let geocoder: any PlaceGeocodingClient
-    private let cacheURL: URL
     private let quantization = 10_000.0
 
-    init(cacheURL: URL? = nil, geocoder: any PlaceGeocodingClient = MapKitPlaceGeocodingClient()) {
+    init(cacheURL: URL? = nil, defaults: UserDefaults = .standard, geocoder: any PlaceGeocodingClient = MapKitPlaceGeocodingClient()) {
         self.geocoder = geocoder
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         let base = cacheURL ?? support.appendingPathComponent("RouteLocation", isDirectory: true)
-        self.cacheURL = base.appendingPathComponent("place-info.json")
-        if let data = try? Data(contentsOf: self.cacheURL), let values = try? JSONDecoder().decode([String: PlaceInfo].self, from: data) { memory = Self.trimmed(values, now: .now) }
+        self.cacheDirectory = base
+        self.defaults = defaults
     }
 
     func resolve(
@@ -146,7 +188,12 @@ actor PlaceInfoResolver {
     ) async -> PlaceInfo? {
         guard coordinate.isValid else { return nil }
         let key = cacheKey(coordinate)
-        if let value = cached(coordinate) { return value }
+        let now = Date()
+        let hit = try? storage().lookup(key, now: now)
+        if let hit {
+            let due = hit.refresh || PlaceCachePolicy(defaults: defaults).needsRefresh(hit.value.resolvedAt, now: now)
+            guard due, retryAfter[key, default: .distantPast] <= now else { return hit.value }
+        }
 
         if scope == .selected, selectedKey != key {
             selectedTask?.cancel()
@@ -154,7 +201,11 @@ actor PlaceInfoResolver {
             selectedKey = key
             selectedToken = nil
         }
-        if let existing = inFlight[key] { return await existing.value }
+        if let existing = inFlight[key] {
+            if let hit { return hit.value }
+            return await existing.value
+        }
+        let generation = writeGeneration
 
         let token = UUID()
         let previous = geocodeTail
@@ -176,7 +227,7 @@ actor PlaceInfoResolver {
                     timeZoneIdentifier: result.timeZoneIdentifier,
                     resolvedAt: .now
                 )
-                await self?.store(info, key: key)
+                await self?.store(info, key: key, generation: generation)
                 return info
             } catch { return nil }
         }
@@ -188,23 +239,33 @@ actor PlaceInfoResolver {
             selectedToken = token
         }
         geocodeTail = Task { _ = await task.value }
+        if let hit {
+            Task { [weak self] in
+                let result = await task.value
+                await self?.finish(key: key, token: token, failed: result == nil && !task.isCancelled && !Task.isCancelled, generation: generation)
+            }
+            return hit.value
+        }
         let value = await task.value
-        finish(key: key, token: token)
+        finish(key: key, token: token, failed: false, generation: generation)
         return value
     }
 
     func cached(_ coordinate: RouteCoordinate) -> PlaceInfo? {
-        guard coordinate.isValid, let value = memory[cacheKey(coordinate)],
-              Self.isFresh(value.resolvedAt, now: .now) else { return nil }
-        return value
+        guard coordinate.isValid else { return nil }
+        return try? storage().lookup(cacheKey(coordinate), now: .now)?.value
     }
 
     private func cacheKey(_ coordinate: RouteCoordinate) -> String {
         "\(Int((coordinate.latitude * quantization).rounded())):\(Int((coordinate.longitude * quantization).rounded()))"
     }
 
-    private func finish(key: String, token: UUID) {
+    private func finish(key: String, token: UUID, failed: Bool, generation: UUID) {
         guard inFlightTokens[key] == token else { return }
+        if failed && generation == writeGeneration {
+            if retryAfter.count >= 500 { retryAfter.removeAll() }
+            retryAfter[key] = Date().addingTimeInterval(900)
+        }
         inFlight[key] = nil
         inFlightTokens[key] = nil
         if selectedToken == token {
@@ -214,13 +275,9 @@ actor PlaceInfoResolver {
         }
     }
 
-    private func store(_ info: PlaceInfo, key: String) {
-        memory[key] = info
-        memory = Self.trimmed(memory, now: .now)
-        do {
-            try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(memory)
-            try data.write(to: cacheURL, options: [.atomic])
-        } catch { /* cache is best-effort */ }
+    private func store(_ info: PlaceInfo, key: String, generation: UUID) {
+        guard generation == writeGeneration else { return }
+        retryAfter[key] = nil
+        try? storage().put(info, key: key, now: .now)
     }
 }

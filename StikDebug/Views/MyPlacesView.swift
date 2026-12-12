@@ -153,6 +153,9 @@ private struct PlaceInfoSummary: View {
             let resolved = await PlaceInfoResolver.shared.resolve(coordinate)
             guard !Task.isCancelled else { return }
             info = resolved
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: coordinate), !Task.isCancelled {
+                info = updated
+            }
         }
     }
 

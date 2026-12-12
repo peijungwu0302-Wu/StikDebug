@@ -73,6 +73,9 @@ struct PlaceFloatingCard: View {
             guard !Task.isCancelled else { return }
             placeInfo = resolved
             isResolving = false
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: coordinate), !Task.isCancelled {
+                placeInfo = updated
+            }
         }
     }
 
@@ -169,7 +172,14 @@ struct ActiveSimulationFloatingCard: View {
                 AnyView(cardContent(now: context.date, expanded: expanded))
             }
         }
-        .task(id: coordinate.id) { placeInfo = await PlaceInfoResolver.shared.resolve(coordinate, scope: .general) }
+        .task(id: coordinate.id) {
+            let value = await PlaceInfoResolver.shared.resolve(coordinate, scope: .general)
+            guard !Task.isCancelled else { return }
+            placeInfo = value
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: coordinate), !Task.isCancelled {
+                placeInfo = updated
+            }
+        }
     }
 
     @ViewBuilder

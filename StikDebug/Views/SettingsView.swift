@@ -165,6 +165,9 @@ struct SettingsView: View {
                     }
                 }
                 
+                Section {
+                    NavigationLink(L10n.text("儲存空間")) { PlaceStorageView() }
+                }
                 Section(L10n.text("進階")) {
                     Picker(L10n.text("地圖操作模式"), selection: $model.mapInteractionStyle) {
                         ForEach(MapInteractionStyle.allCases) { style in

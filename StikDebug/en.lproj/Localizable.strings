@@ -1330,3 +1330,23 @@
 "HostCertificate 為空" = "HostCertificate is empty.";
 "RootCertificate 為空" = "RootCertificate is empty.";
 "HostID 為空" = "HostID is empty.";
+
+"地點快取" = "Place Cache";
+"資料庫大小" = "Database Size";
+"已快取地點" = "Cached Places";
+"重新統計" = "Refresh Usage";
+"快取容量上限" = "Cache Limit";
+"不限制" = "Unlimited";
+"%d 天" = "%d days";
+"資料更新週期" = "Refresh Interval";
+"下次使用時更新地點資料" = "Refresh Places on Next Use";
+"已排定更新，查詢失敗時保留舊資料。" = "Updates scheduled. Existing data is kept if a lookup fails.";
+"預設不限容量、不過期。指定週期後僅在使用時更新。設定容量上限後優先清理較久未使用的非收藏地點快取。" = "By default, the cache has no size limit and never expires. Scheduled updates run only when a place is used. With a limit, older non-favorite entries are removed first.";
+"未使用超過" = "Unused For";
+"符合 %d 筆，資料量約 %@" = "%d matching entries, about %@ of data";
+"清除未使用的快取" = "Clear Unused Cache";
+"清除所有地點快取" = "Clear All Cached Places";
+"清理不會刪除收藏、最近位置或路線。空資料庫仍會使用少量空間。" = "Clearing the cache leaves favorites, recent places and routes intact. An empty database still uses a little space.";
+"儲存空間" = "Storage";
+"縮減至 %d MB 並清理快取？" = "Reduce to %d MB and clear older entries?";
+"暫時無法存取快取，請稍後重試。" = "Cache unavailable. Try again later.";

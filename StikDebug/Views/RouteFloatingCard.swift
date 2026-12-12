@@ -422,6 +422,12 @@ struct RouteEndpointTimeZoneSummary: View {
                 startInfo = values.0
                 endInfo = values.1
             }
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: endpoints.start), !Task.isCancelled {
+                startInfo = updated
+            }
+            if let updated = await PlaceInfoResolver.shared.pendingResult(for: endpoints.end), !Task.isCancelled {
+                endInfo = updated
+            }
         }
     }
 

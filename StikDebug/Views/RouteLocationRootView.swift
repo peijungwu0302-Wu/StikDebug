@@ -57,6 +57,10 @@ struct RouteLocationRootView: View {
 
     private var guidedContent: some View {
         tabContent
+        .onChange(of: model.favorites, initial: true) { _, favorites in
+            let coordinates = favorites.map(\.coordinate)
+            Task { await PlaceInfoResolver.shared.prioritize(coordinates) }
+        }
         .tutorialSurface()
         #if DEBUG && targetEnvironment(simulator)
         .modifier(GuideScreenshotPresentationModifier())
