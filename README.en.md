@@ -100,6 +100,10 @@ Select or enter a coordinate on the map, then tap **Simulate Here**. If a single
 
 **Restore Real Location** stops the current simulation and clears the developer location override so the device returns to real GPS. Direct switching between a single point and a route preserves the simulated state instead of switching to real GPS first.
 
+After previewing, tap Simulate Here on the place card, or choose Simulate Now directly in the input window. Touch and hold the speed for presets. Actual smart route distance depends on roads. Save a copy after changing speed or laps to keep both versions.
+
+Check endpoints before sharing. JSON keeps settings and geometry, GPX shares a track, and the waypoint editor takes only coordinates. After running the refresh shortcut, return to the app to verify that the signing expiry was extended.
+
 ## Favorites and My
 
 The **My** tab manages favorite places, recent locations, and saved routes. Favorite sorting—including manual order—is shared with the map's quick favorite picker. Data stays on the device; removing or reordering favorites does not upload it.

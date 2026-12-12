@@ -9,6 +9,7 @@ struct DeveloperDiagnosticsView: View {
     @State private var selectedCategory: DiagnosticEventCategory? = nil
     @State private var shareURL: URL? = nil
     @State private var showShareSheet = false
+    @State private var confirmFullExport = false
     @State private var showClearConfirm = false
     @State private var showNewRunAlert = false
     @State private var newRunName = ""
@@ -114,13 +115,18 @@ struct DeveloperDiagnosticsView: View {
                     Label(L10n.text("匯出安全去識別化報告 (Safe JSON)"), systemImage: "shield.checkered")
                 }
 
-                Button {
-                    if let url = store.exportFullLogs() {
-                        shareURL = url
-                        showShareSheet = true
-                    }
-                } label: {
+                Button { confirmFullExport = true } label: {
                     Label(L10n.text("匯出完整開發者日誌 (Full JSONL)"), systemImage: "doc.text")
+                }
+                .confirmationDialog(L10n.text("完整日誌可能包含網路與裝置資訊，請先確認收件者。"),
+                                    isPresented: $confirmFullExport, titleVisibility: .visible) {
+                    Button(L10n.text("匯出完整開發者日誌 (Full JSONL)")) {
+                        if let url = store.exportFullLogs() {
+                            shareURL = url
+                            showShareSheet = true
+                        }
+                    }
+                    Button(L10n.text("取消"), role: .cancel) {}
                 }
 
                 Text(L10n.text("安全報告會自動遮蔽敏感憑證、實際經緯度座標與搜尋關鍵字；完整日誌則供本機除錯。"))

@@ -34,7 +34,7 @@ struct SettingsView: View {
                 }
                 Section(L10n.text("一般")) {
                     HStack {
-                        Text(L10n.text("預設速度 (km/h)"))
+                        Text(L10n.text("沿用上次速度 (km/h)"))
                         Spacer()
                         SpeedInput(value: model.speedKmh) { value in
                             if model.isAnyRouteActive { model.setPlaybackSpeed(value) }
@@ -262,7 +262,7 @@ struct SettingsView: View {
     }
 
     private func copySanitizedDiagnosticReport() {
-        let pairingLabel = FileManager.default.fileExists(atPath: PairingFileStore.prepareURL().path) ? "present" : "missing"
+        let pairingLabel = FileManager.default.fileExists(atPath: PairingFileStore.url.path) ? "present" : "missing"
         let ddiStatus = mounting.coolisMounted ? "mounted" : (mounting.isMounting ? "mounting" : "unmounted")
         let simulationStatus: String
         if playback.state == .running || playback.state == .reconnecting {
@@ -389,7 +389,7 @@ struct RouteLocationSetupCheckView: View {
     var body: some View {
         List {
             Section(L10n.text("可由 App 確認")) {
-                check(L10n.text("配對檔案"), FileManager.default.fileExists(atPath: PairingFileStore.prepareURL().path), L10n.text("匯入目前裝置的配對檔案"))
+                check(L10n.text("配對檔案"), FileManager.default.fileExists(atPath: PairingFileStore.url.path), L10n.text("匯入目前裝置的配對檔案"))
                 check(L10n.text("LocalDevVPN"), monitor.localDevVPNAvailable, L10n.text("啟動 LocalDevVPN 以建立本機裝置服務路徑"))
                 // DDI remains useful for developer tooling but is not a core
                 // RouteLocation readiness requirement.
@@ -429,22 +429,22 @@ private struct PairingSettingsSection: View {
     @State private var showDeletePairingConfirm = false
     @State private var pairingState: String = L10n.text("檢查中")
 
-    private var pairingPresent: Bool { FileManager.default.fileExists(atPath: PairingFileStore.prepareURL().path) }
+    private var pairingPresent: Bool { FileManager.default.fileExists(atPath: PairingFileStore.url.path) }
 
     var body: some View {
         Section(L10n.text("配對檔案")) {
             HStack {
                 Text(L10n.text("狀態"))
                 Spacer()
-                Text(pairingState)
-                    .foregroundStyle(pairingPresent ? .green : .orange)
+                Text(PairingFileStore.removalPending ? L10n.text("移除未完成") : pairingState)
+                    .foregroundStyle(pairingPresent && !PairingFileStore.removalPending ? .green : .orange)
             }
 
             Button(L10n.text(pairingPresent ? "更換配對檔案" : "匯入配對檔案")) {
                 showPairingImporter = true
             }
 
-            if pairingPresent {
+            if pairingPresent || PairingFileStore.removalPending {
                 Button(L10n.text("移除配對檔案"), role: .destructive) {
                     showDeletePairingConfirm = true
                 }
@@ -466,7 +466,13 @@ private struct PairingSettingsSection: View {
         }
         .alert(L10n.text("確定要移除配對檔案？"), isPresented: $showDeletePairingConfirm) {
             Button(L10n.text("移除"), role: .destructive) {
-                try? PairingFileStore.remove()
+                do {
+                    try PairingFileStore.remove()
+                } catch {
+                    pairingState = L10n.text("移除未完成")
+                    ToastManager.shared.show(L10n.text("配對檔未完全移除，請解鎖裝置後重試。"), kind: .error)
+                    return
+                }
                 pairingState = L10n.text("缺少")
                 ToastManager.shared.show(L10n.text("已移除配對檔案"), kind: .info)
             }

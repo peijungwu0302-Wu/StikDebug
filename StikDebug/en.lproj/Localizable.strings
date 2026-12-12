@@ -1300,3 +1300,33 @@
 "匯出路線" = "Export route";
 "完整報告含網路位址及可能辨識裝置的資料。請先檢查，勿公開貼上或分享原始檔。" = "Full reports contain network addresses and potentially identifying device data. Review before sharing and keep raw files private.";
 "進階相容性" = "Advanced compatibility";
+
+"請先重試移除配對檔。" = "Retry removing the pairing file first.";
+"配對檔未完全移除，請解鎖裝置後重試。" = "Pairing removal is incomplete. Unlock your device and try again.";
+"沿用上次速度 (km/h)" = "Last speed (km/h)";
+"路線已儲存，播放設定有變更。" = "Route saved. Playback settings have changed since then.";
+"等待確認簽名期限，請完成捷徑後返回。" = "Waiting to verify the expiry date. Return after the shortcut finishes.";
+"尚未確認刷新，請在 SideStore 檢查期限。" = "Refresh not confirmed. Check the expiry date in SideStore.";
+"重新檢查簽名期限" = "Check expiry again";
+"完整日誌可能包含網路與裝置資訊，請先確認收件者。" = "Full logs may include network and device information. Check the recipient before sharing.";
+"加點" = "Add";
+"長按速度可選常用值。" = "Touch and hold the speed to choose a preset.";
+"預覽後在位置卡按「在此模擬」。若已確認座標，可在輸入視窗直接按「立即模擬」。" = "After previewing, tap Simulate Here on the place card. If you already know the location, tap Simulate Now in the input window.";
+"智慧路線與分享" = "Smart routes and sharing";
+"從目標距離到離線播放" = "From target distance to offline playback";
+"選擇生成位置和目標距離。道路會影響結果，請先核對候選地圖與實際距離。" = "Choose a location and target distance. Roads affect the result, so check the map and actual distance first.";
+"長按速度可選常用值。儲存後調整速度或圈數，可另存新路線保留兩種設定。" = "Touch and hold the speed for presets. After changing speed or laps, save a new route to keep both versions.";
+"在「我的」分享 JSON 可保留路線設定與完整幾何。GPX 只交換軌跡，貼入航點編輯器只取座標。" = "Share JSON from My Routes to keep the settings and full geometry. GPX shares the track. The waypoint editor pastes coordinates only.";
+"分享檔案含精確位置，請先確認起終點和收件者。" = "Shared files include precise locations. Check the endpoints and recipient first.";
+"貼上多個座標會建立路線草稿。已有草稿時可取代、附加或取消，貼上不會自動播放。" = "Pasting multiple coordinates creates a draft. Replace, append or cancel if one exists. Playback never starts automatically.";
+
+"檔案內容為空" = "The file is empty.";
+"Root 物件不是字典結構" = "The top-level object must be a dictionary.";
+"配對檔案不存在" = "Pairing file not found.";
+"無法讀取現有配對檔案" = "Unable to read the current pairing file.";
+"缺少必要欄位：%@" = "Missing required fields: %@";
+"移除未完成" = "Removal incomplete";
+"DeviceCertificate 為空" = "DeviceCertificate is empty.";
+"HostCertificate 為空" = "HostCertificate is empty.";
+"RootCertificate 為空" = "RootCertificate is empty.";
+"HostID 為空" = "HostID is empty.";

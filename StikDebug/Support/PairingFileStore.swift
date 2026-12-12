@@ -61,6 +61,17 @@ public enum PairingError: LocalizedError {
 }
 
 public enum PairingFileStore {
+    private static let fileLock = NSRecursiveLock()
+    private static let removalKey = "RouteLocation.pairingRemovalPending"
+    static var removalPending: Bool { UserDefaults.standard.bool(forKey: removalKey) }
+
+    static func removeCopies(_ copies: [URL], canonical: URL, using remove: (URL) throws -> Void) throws {
+        for file in copies + [canonical] {
+            do { try remove(file) }
+            catch let error as CocoaError where error.code == .fileNoSuchFile { continue }
+        }
+    }
+
     public static let fileName = "pairingFile.plist"
     private static let legacyFileName = "rp_pairing_file.plist"
     private static let sourceDefaultsKey = "RouteLocation.pairingSource"
@@ -110,7 +121,10 @@ public enum PairingFileStore {
 
     @discardableResult
     public static func prepareURL(fileManager: FileManager = .default) -> URL {
+        fileLock.lock()
+        defer { fileLock.unlock() }
         let destination = url
+        guard !removalPending else { return destination }
         try? fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
 
         if let documentURL = documentSourceURL(fileManager: fileManager) {
@@ -118,7 +132,12 @@ public enum PairingFileStore {
                 !fileManager.contentsEqual(atPath: documentURL.path, andPath: destination.path) {
                 // Validate before replacing
                 if let docData = try? Data(contentsOf: documentURL), validatePairingData(docData).isValid {
-                    try? replaceItem(at: destination, with: documentURL, fileManager: fileManager)
+                    do {
+                        try docData.write(to: destination, options: .atomic)
+                    } catch {
+                        logDiagnostic(category: .bootstrap, action: "pairing_external_sync_failed", details: [:])
+                        return destination
+                    }
                     protectPairingFile(at: destination, fileManager: fileManager)
                     currentSource = .externalPlacement
                     logDiagnostic(
@@ -139,7 +158,7 @@ public enum PairingFileStore {
 
     public static func validatePairingData(_ data: Data) -> PairingValidationResult {
         guard !data.isEmpty else {
-            return .invalid(reason: "檔案內容為空")
+            return .invalid(reason: L10n.text("檔案內容為空"))
         }
 
         var format = PropertyListSerialization.PropertyListFormat.xml
@@ -151,7 +170,7 @@ public enum PairingFileStore {
         }
 
         guard let dict = plistObject as? [String: Any] else {
-            return .invalid(reason: "Root 物件不是字典結構")
+            return .invalid(reason: L10n.text("Root 物件不是字典結構"))
         }
 
         // Validate standard Apple pairing record keys
@@ -164,21 +183,21 @@ public enum PairingFileStore {
         }
 
         if !missingKeys.isEmpty {
-            return .invalid(reason: "缺少必要欄位: \(missingKeys.joined(separator: ", "))")
+            return .invalid(reason: L10n.format("缺少必要欄位：%@", missingKeys.joined(separator: ", ")))
         }
 
         // Verify that certificates are non-empty data
         if let devCert = dict["DeviceCertificate"] as? Data, devCert.isEmpty {
-            return .invalid(reason: "DeviceCertificate 為空")
+            return .invalid(reason: L10n.text("DeviceCertificate 為空"))
         }
         if let hostCert = dict["HostCertificate"] as? Data, hostCert.isEmpty {
-            return .invalid(reason: "HostCertificate 為空")
+            return .invalid(reason: L10n.text("HostCertificate 為空"))
         }
         if let rootCert = dict["RootCertificate"] as? Data, rootCert.isEmpty {
-            return .invalid(reason: "RootCertificate 為空")
+            return .invalid(reason: L10n.text("RootCertificate 為空"))
         }
         if let hostId = dict["HostID"] as? String, hostId.trimmingCharacters(in: .whitespaces).isEmpty {
-            return .invalid(reason: "HostID 為空")
+            return .invalid(reason: L10n.text("HostID 為空"))
         }
 
         return .valid
@@ -187,10 +206,10 @@ public enum PairingFileStore {
     public static func validateCurrentPairing() -> PairingValidationResult {
         let destination = prepareURL()
         guard FileManager.default.fileExists(atPath: destination.path) else {
-            return .invalid(reason: "配對檔案不存在")
+            return .invalid(reason: L10n.text("配對檔案不存在"))
         }
         guard let data = try? Data(contentsOf: destination) else {
-            return .parseError(reason: "無法讀取現有配對檔案")
+            return .parseError(reason: L10n.text("無法讀取現有配對檔案"))
         }
         return validatePairingData(data)
     }
@@ -259,6 +278,8 @@ public enum PairingFileStore {
             throw PairingError.validationFailed(L10n.text("格式不受支援"))
         }
 
+        fileLock.lock()
+        defer { fileLock.unlock() }
         try replace(with: sourceURL, fileManager: fileManager)
         currentSource = .manualImport
         logDiagnostic(
@@ -271,6 +292,9 @@ public enum PairingFileStore {
     public static func replace(with sourceURL: URL, fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
 
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        guard !removalPending else { throw PairingError.validationFailed(L10n.text("請先重試移除配對檔。")) }
         let documentsDestination = documentsURL
         if sourceURL.standardizedFileURL != documentsDestination.standardizedFileURL {
             try replaceItem(at: documentsDestination, with: sourceURL, fileManager: fileManager)
@@ -281,11 +305,11 @@ public enum PairingFileStore {
     }
 
     public static func remove(fileManager: FileManager = .default) throws {
-        let destination = prepareURL(fileManager: fileManager)
-        if fileManager.fileExists(atPath: destination.path) {
-            try fileManager.removeItem(at: destination)
-        }
-        removeLegacyCopies(fileManager: fileManager)
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        UserDefaults.standard.set(true, forKey: removalKey)
+        try removeCopies(legacyURLs, canonical: url) { try fileManager.removeItem(at: $0) }
+        UserDefaults.standard.removeObject(forKey: removalKey)
         UserDefaults.standard.removeObject(forKey: sourceDefaultsKey)
         logDiagnostic(
             category: .bootstrap,
@@ -348,8 +372,8 @@ public enum PairingFileStore {
                 )
                 break
             } catch {
-                if let data = try? Data(contentsOf: legacyURL) {
-                    try? data.write(to: destination, options: .atomic)
+                do {
+                    try data.write(to: destination, options: .atomic)
                     protectPairingFile(at: destination, fileManager: fileManager)
                     currentSource = .legacyMigration
                     logDiagnostic(
@@ -358,6 +382,9 @@ public enum PairingFileStore {
                         details: [:]
                     )
                     break
+                } catch {
+                    logDiagnostic(category: .bootstrap, action: "pairing_migration_failed", details: [:])
+                    return
                 }
             }
         }
@@ -375,12 +402,6 @@ public enum PairingFileStore {
             _ = try fileManager.replaceItemAt(destination, withItemAt: temporary)
         } else {
             try fileManager.moveItem(at: temporary, to: destination)
-        }
-    }
-
-    private static func removeLegacyCopies(fileManager: FileManager) {
-        for legacyURL in legacyURLs where fileManager.fileExists(atPath: legacyURL.path) {
-            try? fileManager.removeItem(at: legacyURL)
         }
     }
 

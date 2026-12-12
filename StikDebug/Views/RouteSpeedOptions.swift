@@ -21,6 +21,11 @@ extension View {
                 }
             }
         }
+        .accessibilityActions {
+            ForEach(RouteSpeedPreset.allCases, id: \.self) { speed in
+                Button("\(speed.title) · \(speed.rawValue.formatted()) km/h") { change(speed.rawValue) }
+            }
+        }
         .accessibilityHint(L10n.text("點一下輸入速度，長按選擇常用速度"))
     }
 }

@@ -119,6 +119,11 @@ struct ShortcutRefreshControl: View {
                 }
             }
         if let feedback { Text(feedback).font(.footnote) }
+        if refresh.state == .unconfirmed && refresh.hasPendingVerification {
+            Button(L10n.text("重新檢查簽名期限")) {
+                refresh.checkPendingVerificationOnLaunch()
+            }
+        }
         if refresh.state != .idle { Text(refresh.state.statusText).font(.footnote) }
     }
 
@@ -136,10 +141,13 @@ struct ShortcutRefreshControl: View {
             feedback = L10n.text("無法讀取描述檔，請手動開啟 SideStore。")
             return
         }
-        refresh.persistPendingVerification(currentExpiration: expiration)
-        feedback = L10n.text("尚未確認刷新，返回後會檢查簽名期限。")
+        guard let operation = refresh.persistPendingVerification(currentExpiration: expiration) else {
+            feedback = L10n.text("尚未確認刷新，請在 SideStore 檢查期限。")
+            return
+        }
+        feedback = nil
         UIApplication.shared.open(url) { opened in
-            if !opened { feedback = L10n.text("無法開啟捷徑，請檢查名稱或手動刷新。") }
+            if !opened { refresh.cancelFailedOpen(operation) }
         }
     }
 }

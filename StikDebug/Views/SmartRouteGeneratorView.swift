@@ -70,6 +70,7 @@ struct SmartRouteGeneratorView: View {
     @State private var showSave = false
     @State private var saveAsFavorite = false
     @State private var routeName = L10n.text("智慧路線")
+    @Environment(\.dynamicTypeSize) private var labelSize
     @State private var savedRouteID: UUID?
     @State private var isSaving = false
     @State private var saveStatus: String?
@@ -96,10 +97,11 @@ struct SmartRouteGeneratorView: View {
                 Section(L10n.text("生成位置")) {
                     if let center { CoordinateValueText(coordinate: center) }
                     else { Text(L10n.text("請先搜尋或選擇地圖位置。")).foregroundStyle(.secondary) }
-                    HStack {
+                    let layout = labelSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+                    layout {
                         Button(L10n.text("搜尋地點"), systemImage: "magnifyingglass") { showSearch = true }
                             .accessibilityIdentifier("smartRoute.search")
-                        Spacer()
+                        if !labelSize.isAccessibilitySize { Spacer() }
                         Button(L10n.text("地圖選點"), systemImage: "map") { showMapPicker = true }
                             .accessibilityIdentifier("smartRoute.pickMap")
                     }
@@ -256,7 +258,13 @@ struct SmartRouteGeneratorView: View {
                     Button(L10n.text("收藏目前路線")) { saveAsFavorite = true; showSave = true }
                 }.disabled(isSaving)
             }
-            if let saveStatus { Text(saveStatus).font(.caption).foregroundStyle(.secondary) }
+            if let savedRoute, abs(savedRoute.preferredSpeedKmh - speedKmh) > 0.0001 || savedRoute.playbackMode != repeatMode {
+                Text(L10n.text("路線已儲存，播放設定有變更。")).font(.caption)
+                Button(L10n.text("另存新路線")) { saveAsFavorite = false; showSave = true }
+                    .disabled(isSaving)
+            } else if let saveStatus {
+                Text(saveStatus).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -268,7 +276,8 @@ struct SmartRouteGeneratorView: View {
                                                            playbackMode: repeatMode, favorite: saveAsFavorite)
             isSaving = false
             guard session.candidate?.id == candidate.id else { return }
-            savedRouteID = saved?.id
+            if let saved { savedRouteID = saved.id }
+            else { ToastManager.shared.show(L10n.text("無法儲存路線；尚未加入收藏，請重試。"), kind: .error) }
             saveStatus = saved == nil ? L10n.text("無法儲存路線；尚未加入收藏，請重試。") : L10n.text("路線已儲存，可離線播放。")
         }
     }

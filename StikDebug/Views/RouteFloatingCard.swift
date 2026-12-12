@@ -277,7 +277,7 @@ struct RouteFloatingCard: View {
     @ViewBuilder
     private func activeSpeedControl(isReconnecting: Bool) -> some View {
         HStack(spacing: 2) {
-                Button { model.adjustPlaybackSpeed(by: -0.1) } label: { Image(systemName: "minus") }
+                Button { if isEditingSpeed { commitSpeedEdit() }; model.adjustPlaybackSpeed(by: -0.1) } label: { Image(systemName: "minus") }
                     .buttonStyle(.bordered)
                     .frame(minWidth: 44, minHeight: 44)
                     .disabled(isReconnecting)
@@ -309,7 +309,7 @@ struct RouteFloatingCard: View {
                     .disabled(isReconnecting)
                     .accessibilityLabel(L10n.text("播放速度"))
                 }
-                Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
+                Button { if isEditingSpeed { commitSpeedEdit() }; model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
                     .buttonStyle(.bordered)
                     .frame(minWidth: 44, minHeight: 44)
                     .disabled(isReconnecting)

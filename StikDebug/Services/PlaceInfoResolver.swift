@@ -106,6 +106,20 @@ enum PlaceInfoRequestScope: Sendable {
 
 actor PlaceInfoResolver {
     static let shared = PlaceInfoResolver()
+    static func isFresh(_ date: Date, now: Date) -> Bool {
+        date <= now && now.timeIntervalSince(date) < 30 * 24 * 3600
+    }
+
+    static func trimmed(_ entries: [String: PlaceInfo], now: Date) -> [String: PlaceInfo] {
+        let fresh = entries.filter { isFresh($0.value.resolvedAt, now: now) }
+        guard fresh.count > 500 else { return fresh }
+        let newest = fresh.sorted {
+            if $0.value.resolvedAt == $1.value.resolvedAt { return $0.key < $1.key }
+            return $0.value.resolvedAt > $1.value.resolvedAt
+        }
+        return Dictionary(uniqueKeysWithValues: newest.prefix(500).map { ($0.key, $0.value) })
+    }
+
     private var memory: [String: PlaceInfo] = [:]
     private var inFlight: [String: Task<PlaceInfo?, Never>] = [:]
     private var inFlightTokens: [String: UUID] = [:]
@@ -122,7 +136,7 @@ actor PlaceInfoResolver {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         let base = cacheURL ?? support.appendingPathComponent("RouteLocation", isDirectory: true)
         self.cacheURL = base.appendingPathComponent("place-info.json")
-        if let data = try? Data(contentsOf: self.cacheURL), let values = try? JSONDecoder().decode([String: PlaceInfo].self, from: data) { memory = values }
+        if let data = try? Data(contentsOf: self.cacheURL), let values = try? JSONDecoder().decode([String: PlaceInfo].self, from: data) { memory = Self.trimmed(values, now: .now) }
     }
 
     func resolve(
@@ -132,7 +146,7 @@ actor PlaceInfoResolver {
     ) async -> PlaceInfo? {
         guard coordinate.isValid else { return nil }
         let key = cacheKey(coordinate)
-        if let cached = memory[key], Date().timeIntervalSince(cached.resolvedAt) < 30 * 24 * 3600 { return cached }
+        if let value = cached(coordinate) { return value }
 
         if scope == .selected, selectedKey != key {
             selectedTask?.cancel()
@@ -179,7 +193,11 @@ actor PlaceInfoResolver {
         return value
     }
 
-    func cached(_ coordinate: RouteCoordinate) -> PlaceInfo? { memory[cacheKey(coordinate)] }
+    func cached(_ coordinate: RouteCoordinate) -> PlaceInfo? {
+        guard coordinate.isValid, let value = memory[cacheKey(coordinate)],
+              Self.isFresh(value.resolvedAt, now: .now) else { return nil }
+        return value
+    }
 
     private func cacheKey(_ coordinate: RouteCoordinate) -> String {
         "\(Int((coordinate.latitude * quantization).rounded())):\(Int((coordinate.longitude * quantization).rounded()))"
@@ -198,6 +216,7 @@ actor PlaceInfoResolver {
 
     private func store(_ info: PlaceInfo, key: String) {
         memory[key] = info
+        memory = Self.trimmed(memory, now: .now)
         do {
             try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(memory)

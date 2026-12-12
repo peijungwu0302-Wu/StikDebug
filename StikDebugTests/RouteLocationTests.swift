@@ -1641,6 +1641,8 @@ struct DeveloperDiagnosticsStoreTests {
                 "latitude": "25.033964",
                 "searchQuery": "Taipei 101",
                 "serviceName": "PrivatePhone", "endpoint": "192.0.2.12", "teamID": "PrivateTeam",
+                "freeText": "url?secret=unsafe-canary",
+                "attempt": "2",
                 "nonSensitive": "public_data"
             ]
         )
@@ -1667,6 +1669,8 @@ struct DeveloperDiagnosticsStoreTests {
         #expect(!jsonString.contains("192.0.2.12"))
         #expect(!jsonString.contains("PrivateTeam"))
         #expect(jsonString.contains("public_data"))
+        #expect(!jsonString.contains("unsafe-canary"))
+        #expect(jsonString.contains("attempt"))
     }
 }
 

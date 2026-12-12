@@ -519,6 +519,9 @@ final class RouteLocationModel: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled, !isAnyRouteActive, routeMode == .navigation,
+                  waypoints == requestedWaypoints, isClosedLoop == requestedClosedLoop,
+                  navigationTransport == requestedTransport else { return }
             presentedError = error.localizedDescription
         }
     }
@@ -1837,7 +1840,11 @@ final class RouteLocationModel: ObservableObject {
     }
 
     func adjustPlaybackSpeed(by delta: Double) {
-        setPlaybackSpeed(PlaybackSpeedPolicy.adjusted(playback.speedKmh > 0 ? playback.speedKmh : speedKmh, by: delta))
+        if isAnyRouteActive {
+            setPlaybackSpeed(PlaybackSpeedPolicy.adjusted(playback.speedKmh, by: delta))
+        } else {
+            speedKmh = PlaybackSpeedPolicy.adjusted(speedKmh, by: delta)
+        }
     }
 
     #if DEBUG

@@ -273,11 +273,11 @@ jobs:
           jq -c --arg versioned "$VERSIONED_NAME" '{url: .html_url, draft: .draft, prerelease: .prerelease, assets: [.assets[] | select(.name == $versioned or .name == "RouteLocation-unsigned.ipa") | {id, name, size, digest, browser_download_url}]}' <<<"$RELEASE_JSON"
           REMOTE_VERSIONED_DIGEST=$(jq -r --arg name "$VERSIONED_NAME" '.assets[] | select(.name == $name) | (.digest // "")' <<<"$RELEASE_JSON")
           REMOTE_GENERIC_DIGEST=$(jq -r '.assets[] | select(.name == "RouteLocation-unsigned.ipa") | (.digest // "")' <<<"$RELEASE_JSON")
-          if [[ -n "$REMOTE_VERSIONED_DIGEST" && "${REMOTE_VERSIONED_DIGEST#sha256:}" != "$VERSIONED_SHA" ]]; then
+          if [[ "${REMOTE_VERSIONED_DIGEST#sha256:}" != "$VERSIONED_SHA" ]]; then
             echo "Versioned release asset digest differs from verified IPA." >&2
             exit 1
           fi
-          if [[ -n "$REMOTE_GENERIC_DIGEST" && "${REMOTE_GENERIC_DIGEST#sha256:}" != "$GENERIC_SHA" ]]; then
+          if [[ "${REMOTE_GENERIC_DIGEST#sha256:}" != "$GENERIC_SHA" ]]; then
             echo "Generic release asset digest differs from verified IPA." >&2
             exit 1
           fi

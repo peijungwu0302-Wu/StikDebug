@@ -36,6 +36,7 @@ struct MapHomeView: View {
     @State private var favoriteName = ""
     @State private var favoriteRouteName = ""
     @State private var favoriteCoordinate: RouteCoordinate?
+    @AppStorage("RouteLocation.didSeeSpeedHint") private var didSeeSpeedHint = false
     @State private var routeSpeedText = ""
     @FocusState private var isSpeedFieldFocused: Bool
 
@@ -556,7 +557,7 @@ struct MapHomeView: View {
 
                     HStack(spacing: 10) {
                         Text(L10n.text("速度")).font(.caption).foregroundStyle(.secondary)
-                        Button { model.adjustPlaybackSpeed(by: -0.1) } label: { Image(systemName: "minus") }
+                        Button { if isSpeedFieldFocused { commitPlanningSpeedEdit() }; model.adjustPlaybackSpeed(by: -0.1) } label: { Image(systemName: "minus") }
                             .buttonStyle(.bordered).frame(minWidth: 44, minHeight: 44)
                             .disabled(playback.state == .reconnecting)
                             .accessibilityLabel(L10n.text("降低速度 0.1 公里每小時"))
@@ -566,7 +567,7 @@ struct MapHomeView: View {
                             .onSubmit(commitPlanningSpeedEdit)
                             .speedOptions { isSpeedFieldFocused = false; model.speedKmh = $0 }
                             .accessibilityLabel(L10n.text("播放速度"))
-                        Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
+                        Button { if isSpeedFieldFocused { commitPlanningSpeedEdit() }; model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
                             .buttonStyle(.bordered).frame(minWidth: 44, minHeight: 44)
                             .disabled(playback.state == .reconnecting)
                             .accessibilityLabel(L10n.text("提高速度 0.1 公里每小時"))
@@ -644,6 +645,10 @@ struct MapHomeView: View {
             }
         }
         .onChange(of: isSpeedFieldFocused) { _, focused in
+            if focused && !didSeeSpeedHint {
+                didSeeSpeedHint = true
+                ToastManager.shared.show(L10n.text("長按速度可選常用值。"), kind: .info)
+            }
             routeSpeedText = focused
                 ? ""
                 : model.speedKmh.formatted(.number.precision(.fractionLength(1)))
@@ -864,7 +869,7 @@ struct QuickRouteModePicker: View {
     var body: some View {
         Picker(L10n.text("模式"), selection: $selection) {
             ForEach(QuickRouteInteractionMode.allCases) { mode in
-                Text(compactTitles ? L10n.text(mode == .singlePoint ? "單點" : "路線") : mode.title)
+                Text(compactTitles ? L10n.text(mode == .singlePoint ? "選點" : "加點") : mode.title)
                     .tag(mode).accessibilityLabel(mode.accessibilityTitle)
             }
         }

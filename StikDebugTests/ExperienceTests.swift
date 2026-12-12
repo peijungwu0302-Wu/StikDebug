@@ -3,6 +3,66 @@ import Testing
 @testable import RouteLocation
 
 struct ExperienceTests {
+    @MainActor @Test func draftStepFollowsTypedSpeedInsteadOfPreviousEngineSpeed() {
+        let model = RouteLocationModel()
+        let original = model.speedKmh
+        defer { model.speedKmh = original }
+        model.setPlaybackSpeed(18.7)
+        model.speedKmh = 5
+        model.adjustPlaybackSpeed(by: 0.1)
+        #expect(abs(model.speedKmh - 5.1) < 0.0001)
+        model.adjustPlaybackSpeed(by: -0.1)
+        #expect(abs(model.speedKmh - 5) < 0.0001)
+    }
+
+    @Test func failedRemovalPreservesCanonicalUntilRetry() throws {
+        let first = URL(fileURLWithPath: "/mock/first")
+        let second = URL(fileURLWithPath: "/mock/second")
+        let canonical = URL(fileURLWithPath: "/mock/main")
+        var remaining: Set<URL> = [first, second, canonical]
+        do {
+            try PairingFileStore.removeCopies([first, second], canonical: canonical) { file in
+                if file == second { throw CocoaError(.fileWriteNoPermission) }
+                remaining.remove(file)
+            }
+            Issue.record("Deletion error was swallowed")
+        } catch let error as CocoaError {
+            #expect(error.code == .fileWriteNoPermission)
+        }
+        #expect(remaining == Set([second, canonical]))
+        try PairingFileStore.removeCopies([first, second], canonical: canonical) { file in
+            if remaining.remove(file) == nil { throw CocoaError(.fileNoSuchFile) }
+        }
+        #expect(remaining.isEmpty)
+    }
+
+    @Test func signingRecheckIsBoundedAndVersionSpecific() {
+        let now = Date(timeIntervalSince1970: 1000)
+        let pending = SelfRefreshPendingVerification(operationId: "A", beforeExpiration: now,
+                                                      expectedVersion: "1", requestedAt: now)
+        #expect(pending.canRecheck(at: now.addingTimeInterval(7), version: "1"))
+        #expect(!pending.canRecheck(at: now.addingTimeInterval(600), version: "1"))
+        #expect(!pending.canRecheck(at: now, version: "2"))
+        #expect(!pending.canRecheck(at: now.addingTimeInterval(-1), version: "1"))
+    }
+
+    @Test func cacheDropsExpiredAndRetainsNewestEntries() {
+        let now = Date(timeIntervalSince1970: 5000000)
+        func entry(_ age: Double) -> PlaceInfo {
+            PlaceInfo(coordinate: RouteCoordinate(latitude: 25, longitude: 121), displayName: nil,
+                      country: nil, countryCode: nil, administrativeArea: nil, locality: nil,
+                      subLocality: nil, timeZoneIdentifier: nil, resolvedAt: now.addingTimeInterval(-age))
+        }
+        let small = PlaceInfoResolver.trimmed(["expired": entry(2592000), "current": entry(0)], now: now)
+        #expect(small.count == 1)
+        #expect(small["current"] != nil)
+        let many = Dictionary(uniqueKeysWithValues: (0...500).map { (String($0), entry(Double($0))) })
+        let trimmed = PlaceInfoResolver.trimmed(many, now: now)
+        #expect(trimmed.count == 500)
+        #expect(trimmed["500"] == nil)
+        #expect(trimmed["0"] != nil)
+    }
+
     @MainActor @Test func staleDiscoveryCannotPublish() {
         let current = UUID()
         #expect(BonjourRemotePairingDiscovery.acceptsResult(active: true, current: current, request: current))

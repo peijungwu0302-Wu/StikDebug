@@ -20,12 +20,13 @@ enum SelfRefreshState: Equatable, Sendable {
     case installing
     case waitingForReplacement
     case verificationPending
+    case unconfirmed
     case success(message: String)
     case failed(reason: String)
 
     var isBusy: Bool {
         switch self {
-        case .idle, .success, .failed, .authenticationRequired:
+        case .idle, .success, .failed, .authenticationRequired, .unconfirmed:
             return false
         default:
             return true
@@ -55,7 +56,9 @@ enum SelfRefreshState: Equatable, Sendable {
         case .waitingForReplacement:
             return L10n.text("等待 App 覆蓋重啟…")
         case .verificationPending:
-            return L10n.text("等待下次啟動確認…")
+            return L10n.text("等待確認簽名期限，請完成捷徑後返回。")
+        case .unconfirmed:
+            return L10n.text("尚未確認刷新，請在 SideStore 檢查期限。")
         case .success(let msg):
             return msg
         case .failed(let reason):
@@ -69,6 +72,11 @@ struct SelfRefreshPendingVerification: Codable, Equatable, Sendable {
     let beforeExpiration: Date
     let expectedVersion: String
     let requestedAt: Date
+
+    func canRecheck(at date: Date, version: String?) -> Bool {
+        version == expectedVersion && expectedVersion != "unknown" &&
+        date >= requestedAt && date.timeIntervalSince(requestedAt) < 600
+    }
 
     func confirmsRenewal(expiration: Date?, version: String?) -> Bool {
         guard let expiration, let version, version != "unknown", version == expectedVersion else { return false }
@@ -203,7 +211,23 @@ final class SelfRefreshCoordinator: ObservableObject {
         }
     }
 
-    public func persistPendingVerification(currentExpiration: Date) {
+    private var verificationTask: Task<Void, Never>?
+    private var pendingVerification: SelfRefreshPendingVerification? {
+        guard let data = UserDefaults.standard.data(forKey: Self.pendingVerificationKey) else { return nil }
+        return try? JSONDecoder().decode(SelfRefreshPendingVerification.self, from: data)
+    }
+
+    var hasPendingVerification: Bool { pendingVerification != nil }
+
+    func cancelFailedOpen(_ operationId: String) {
+        guard pendingVerification?.operationId == operationId else { return }
+        verificationTask?.cancel()
+        UserDefaults.standard.removeObject(forKey: Self.pendingVerificationKey)
+        state = .failed(reason: L10n.text("無法開啟捷徑，請檢查名稱或手動刷新。"))
+    }
+
+    func persistPendingVerification(currentExpiration: Date) -> String? {
+        verificationTask?.cancel()
         let expectedVersion =
             Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let pending = SelfRefreshPendingVerification(
@@ -212,21 +236,26 @@ final class SelfRefreshCoordinator: ObservableObject {
             expectedVersion: expectedVersion,
             requestedAt: .now
         )
-        if let data = try? JSONEncoder().encode(pending) {
-            UserDefaults.standard.set(data, forKey: Self.pendingVerificationKey)
-        }
+        guard let data = try? JSONEncoder().encode(pending) else { return nil }
+        UserDefaults.standard.set(data, forKey: Self.pendingVerificationKey)
+        state = .verificationPending
         DeveloperDiagnosticsStore.shared.record(
             category: .lifecycle,
             action: "self_refresh_pending_verification",
             details: ["operationId": pending.operationId]
         )
+        return pending.operationId
     }
 
     public func checkPendingVerificationOnLaunch() {
-        guard let data = UserDefaults.standard.data(forKey: Self.pendingVerificationKey),
-              let pending = try? JSONDecoder().decode(SelfRefreshPendingVerification.self, from: data) else {
-            return
-        }
+        guard let pending = pendingVerification else { return }
+        verificationTask?.cancel()
+        check(pending, remaining: 2)
+    }
+
+    private func check(_ pending: SelfRefreshPendingVerification, remaining: Int) {
+        guard pendingVerification?.operationId == pending.operationId else { return }
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
 
         DeveloperDiagnosticsStore.shared.record(
             category: .lifecycle,
@@ -235,13 +264,8 @@ final class SelfRefreshCoordinator: ObservableObject {
         )
 
         SigningStatusService.shared.refreshSigningStatus()
-        guard let currentInfo = SigningStatusService.shared.profileInfo else {
-            state = .failed(reason: L10n.text("重新整理未確認成功：無法讀取新簽名。"))
-            UserDefaults.standard.removeObject(forKey: Self.pendingVerificationKey)
-            return
-        }
-
-        if pending.confirmsRenewal(expiration: currentInfo.expirationDate, version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) {
+        if let currentInfo = SigningStatusService.shared.profileInfo,
+           pending.confirmsRenewal(expiration: currentInfo.expirationDate, version: version) {
             let msg = L10n.format("✓ RouteLocation 已成功重新整理！新期限：%@。", SigningStatusService.shared.remainingFormatted)
             state = .success(message: msg)
             DeveloperDiagnosticsStore.shared.record(
@@ -253,12 +277,24 @@ final class SelfRefreshCoordinator: ObservableObject {
                 ]
             )
             ToastManager.shared.show(msg, kind: .success)
+        } else if pending.canRecheck(at: .now, version: version) {
+            guard remaining > 0 else {
+                state = .unconfirmed
+                return
+            }
+            state = .verificationPending
+            verificationTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(remaining == 2 ? 2 : 5)) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                self?.check(pending, remaining: remaining - 1)
+            }
+            return
         } else {
-            let msg = L10n.text("重新整理未確認成功：目前的簽名期限沒有更新。")
-            state = .failed(reason: msg)
+            state = .unconfirmed
             DeveloperDiagnosticsStore.shared.record(
                 category: .error,
-                action: "self_refresh_failed",
+                action: "self_refresh_unconfirmed",
                 details: [
                     "operationId": pending.operationId,
                     "reason": "EXPIRATION_NOT_EXTENDED"

@@ -335,7 +335,12 @@ struct SetupDiagnosticsView: View {
         }
         .alert(L10n.text("確定要移除配對檔案？"), isPresented: $showDeletePairingConfirm) {
             Button(L10n.text("移除"), role: .destructive) {
-                try? PairingFileStore.remove()
+                do {
+                    try PairingFileStore.remove()
+                } catch {
+                    ToastManager.shared.show(L10n.text("配對檔未完全移除，請解鎖裝置後重試。"), kind: .error)
+                    return
+                }
                 refreshPairingState()
                 ToastManager.shared.show(L10n.text("已移除配對檔案"), kind: .info)
             }

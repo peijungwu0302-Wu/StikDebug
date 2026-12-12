@@ -316,9 +316,18 @@ final class DeveloperDiagnosticsStore: ObservableObject {
                 } else if ["name", "team", "device", "address", "identifier", "service", "peer", "host", "container", "note", "endpoint", "token", "serial", "udid", "profile", "ssid"].contains(where: { lowerKey.contains($0) })
                             || v.range(of: #"(?:\d{1,3}\.){3}\d{1,3}|(?:[a-fA-F0-9]{0,4}:){3,}"#, options: .regularExpression) != nil {
                     safeDetails[k] = "[REDACTED_IDENTITY]"
-                } else {
+                } else if ["count", "attempt", "durationms", "errorcode"].contains(lowerKey),
+                          let number = Int(v), (-1000000...1000000).contains(number) {
+                    safeDetails[k] = String(number)
+                } else if ["success", "enabled", "available"].contains(lowerKey), ["true", "false"].contains(v) {
+                    safeDetails[k] = v
+                } else if lowerKey == "nonsensitive", v.range(of: #"^[a-z_]{1,24}$"#, options: .regularExpression) != nil {
+                    safeDetails[k] = v
+                } else if ["status", "result"].contains(lowerKey),
+                          ["success", "failure", "pending", "passed", "failed"].contains(lowerVal) {
                     safeDetails[k] = v
                 }
+
             }
             dict["details"] = safeDetails
             return dict
