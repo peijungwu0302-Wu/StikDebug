@@ -326,6 +326,8 @@ struct CellularBootstrapLabView: View {
                 }
                 .disabled(researchSuite.isRunning)
                 if let report = researchSuite.latestReport {
+                    Text(L10n.text("完整報告含網路位址及可能辨識裝置的資料。請先檢查，勿公開貼上或分享原始檔。"))
+                        .font(.footnote).foregroundStyle(.orange)
                     Text(report.text)
                         .font(.caption2.monospaced())
                         .textSelection(.enabled)
@@ -339,7 +341,7 @@ struct CellularBootstrapLabView: View {
                             shareItems = [report.text, json]
                             showShareSheet = true
                         }
-                    }
+                    }.buttonStyle(.borderless)
                 }
             }
 
@@ -554,7 +556,7 @@ struct CellularBootstrapLabView: View {
                 HStack {
                     Text(L10n.text("觀測到的 P2P destination address"))
                     Spacer()
-                        Text(L10n.text("觀測到的 P2P destination address"))
+                    Text(utunReport?.interfaces.compactMap(\.observedP2PDestination).first ?? L10n.text("未觀測到"))
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }

@@ -411,6 +411,7 @@ final class SmartRouteGenerationSession: ObservableObject {
         task?.cancel(); generator?.cancel()
         task = nil; generator = nil; isGenerating = false
     }
+    func conditionsChanged() { cancel(); error = nil }
     func invalidate() { cancel(); candidate = nil; error = nil }
     @discardableResult
     func generate(center: RouteCoordinate, options: SmartRouteOptions) -> Task<Void, Never> {
@@ -418,7 +419,7 @@ final class SmartRouteGenerationSession: ObservableObject {
         let token = generation
         let generator = makeGenerator()
         self.generator = generator
-        candidate = nil; error = nil; isGenerating = true
+        error = nil; isGenerating = true
         task = Task { [weak self] in
             do {
                 let value = try await generator.generate(center: center, options: options)

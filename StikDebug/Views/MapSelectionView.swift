@@ -385,6 +385,10 @@ struct RouteMapView: View {
                 } else if let selected = model.selectedCoordinate {
                     classicSelectedPlaceContent(for: selected)
                 } else {
+                    if !model.connectionMonitor.effectiveTunnelHealthy {
+                        NavigationLink(L10n.text("RouteLocation 使用準備")) { RouteLocationSetupCheckView() }
+                            .frame(minHeight: 44)
+                    }
                     Text(L10n.text("點選地圖、搜尋地點、輸入座標，或選擇喜愛地點。")).font(.footnote).foregroundStyle(.secondary)
                     Button(L10n.text("輸入精確座標")) { showCoordinateEntry = true }.buttonStyle(.bordered)
                 }
@@ -751,7 +755,12 @@ struct QuickRouteMapView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Divider()
                 HStack {
-                    Label(playback.traveledDistance.formattedDistance, systemImage: "figure.walk")
+                    let lap = LapProgress(distance: model.geometry.totalDistance, traveled: playback.traveledDistance,
+                                          speed: playback.speedKmh, mode: model.playbackMode, state: playback.state)
+                    VStack(alignment: .leading) {
+                        Label(lap.meters.formattedDistance, systemImage: "figure.walk")
+                        if let eta = lap.eta { Text(eta).font(.caption) }
+                    }
                     Spacer()
                     Label(formatDuration(playback.elapsedTime), systemImage: "clock")
                     Spacer()
@@ -760,6 +769,7 @@ struct QuickRouteMapView: View {
                         .disabled(playback.state == .reconnecting)
                         .accessibilityLabel(L10n.text("降低速度 0.1 公里每小時"))
                     Text("\(playback.speedKmh.formatted(.number.precision(.fractionLength(1))))")
+                        .speedOptions { if playback.state.allowsSpeedEditing { model.setPlaybackSpeed($0) } }
                         .monospacedDigit()
                     Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
                         .buttonStyle(.bordered).frame(minWidth: 40, minHeight: 40)
@@ -956,10 +966,7 @@ struct QuickRouteMapView: View {
                             .buttonStyle(.bordered).frame(minWidth: 40, minHeight: 40)
                             .disabled(playback.state == .reconnecting)
                             .accessibilityLabel(L10n.text("降低速度 0.1 公里每小時"))
-                        TextField("18.6", value: $model.speedKmh, format: .number)
-                            .keyboardType(.decimalPad)
-                            .focused($isSpeedFieldFocused)
-                            .frame(width: 55)
+                        SpeedInput(value: model.speedKmh) { model.speedKmh = $0 }
                             .textFieldStyle(.roundedBorder)
                             .disabled(playback.state == .reconnecting)
                         Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
@@ -996,6 +1003,7 @@ struct QuickRouteMapView: View {
                         Button(L10n.text("復原")) { model.undoLastWaypoint() }
                             .buttonStyle(.bordered)
                         Menu {
+                            Button(L10n.text("反轉路線方向")) { model.reverseDraft() }.disabled(model.waypoints.count < 2 || model.isResolvingNavigation)
                             Button(L10n.text("清除路線"), role: .destructive) { showClearDraftAlert = true }
                             Button(L10n.text("我的路線")) { showMyRoutes = true }
                         } label: { Image(systemName: "ellipsis.circle") }

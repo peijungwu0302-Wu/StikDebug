@@ -107,17 +107,17 @@ jobs:
           EXPECTED_BUILD=$(jq -r .build <<<"$PROJECT_SETTINGS")
           BUNDLE_ID=$(jq -r .bundle <<<"$PROJECT_SETTINGS")
           MIN_OS=$(jq -r .deployment <<<"$PROJECT_SETTINGS")
-          SOURCE_DESCRIPTION="RouteLocation v${VERSION} adds Full/Compact map layouts and a bounded Apple Maps road-constrained smart route generator. Preview actual distance and control points, save or favorite candidates, and explicitly apply them with draft protection. Map coverage varies; generation never starts simulation or falls back to unverified straight lines. / RouteLocation v${VERSION} 新增完整／精簡地圖版面及有界的 Apple 地圖道路約束智慧路線。候選顯示實際距離與主要航點，可儲存、收藏，明確套用時保護現有草稿。資料涵蓋有限；生成不會自動模擬，失敗不會改成未驗證直線。"
           RELEASE_NOTES_FILE=".github/RELEASE_NOTES_v${VERSION}.md"
           if [[ "$EXPECTED_PROJECT_VERSION" != "$VERSION" || "$BUNDLE_ID" != "com.routelocation.app" || "$MIN_OS" != "17.4" ]]; then
             echo "Project metadata mismatch: $PROJECT_SETTINGS vs release $VERSION" >&2
             exit 1
           fi
-          if [[ "$DRY_RUN" != "true" && ! -f "$RELEASE_NOTES_FILE" ]]; then
+          if [[ ! -s "$RELEASE_NOTES_FILE" ]]; then
             echo "Missing version-specific release notes: $RELEASE_NOTES_FILE" >&2
             exit 1
           fi
 
+          SOURCE_DESCRIPTION=$(python3 tools/release_description.py "$VERSION" "$RELEASE_NOTES_FILE")
           {
             echo "source_sha=$SOURCE_SHA"
             echo "version=$VERSION"

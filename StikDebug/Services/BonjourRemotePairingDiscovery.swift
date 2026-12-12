@@ -123,14 +123,21 @@ final class BonjourRemotePairingDiscovery: ObservableObject {
     @Published private(set) var lastStatus: String = "未啟動"
     @Published private(set) var lastDiscoveryTime: Date?
 
+    private var discoveryID = UUID()
     private var browser: NWBrowser?
     private let queue = DispatchQueue(label: "com.routelocation.bonjour-discovery", qos: .utility)
     private var activeResolvers: [NetServiceResolveSession] = []
 
     private init() {}
 
+    static func acceptsResult(active: Bool, current: UUID, request: UUID) -> Bool {
+        active && current == request
+    }
+
     func startDiscovery() {
         guard !isSearching else { return }
+        let request = UUID()
+        discoveryID = request
         discoveredServices.removeAll()
         activeResolvers.removeAll()
         isSearching = true
@@ -148,13 +155,14 @@ final class BonjourRemotePairingDiscovery: ObservableObject {
 
         newBrowser.browseResultsChangedHandler = { [weak self] results, changes in
             Task { @MainActor [weak self] in
-                self?.handleBrowseResults(results)
+                guard let self, self.discoveryID == request, self.isSearching else { return }
+                self.handleBrowseResults(results)
             }
         }
 
         newBrowser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.discoveryID == request, self.isSearching else { return }
                 switch state {
                 case .ready:
                     self.lastStatus = "Bonjour 探索進行中..."
@@ -177,7 +185,7 @@ final class BonjourRemotePairingDiscovery: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(5))
             await MainActor.run { [weak self] in
-                if self?.isSearching == true {
+                if self?.discoveryID == request, self?.isSearching == true {
                     self?.stopDiscovery()
                 }
             }
@@ -223,7 +231,7 @@ final class BonjourRemotePairingDiscovery: ObservableObject {
                 continue
             }
 
-            var service = RemotePairingDiscoveredService(
+            let service = RemotePairingDiscoveredService(
                 serviceName: sName,
                 serviceType: sType,
                 domain: sDomain,
@@ -237,12 +245,14 @@ final class BonjourRemotePairingDiscovery: ObservableObject {
             self.lastStatus = "發現 \(discoveredServices.count) 個服務，正在解析 IP/Port..."
 
             // Initiate real NetService resolution
-            let serviceIndex = discoveredServices.count - 1
+            let serviceID = service.id
+            let request = discoveryID
             let startTime = ProcessInfo.processInfo.systemUptime
             let ns = NetService(domain: sDomain, type: sType, name: sName)
             let session = NetServiceResolveSession(netService: ns) { [weak self] port, addresses, unavailable in
                 Task { @MainActor [weak self] in
-                    guard let self, serviceIndex < self.discoveredServices.count else { return }
+                    guard let self, Self.acceptsResult(active: self.isSearching, current: self.discoveryID, request: request),
+                          let serviceIndex = self.discoveredServices.firstIndex(where: { $0.id == serviceID }) else { return }
                     let duration = (ProcessInfo.processInfo.systemUptime - startTime) * 1000.0
                     self.discoveredServices[serviceIndex].port = port
                     self.discoveredServices[serviceIndex].resolvedAddresses = addresses

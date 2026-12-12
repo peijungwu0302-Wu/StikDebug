@@ -9,7 +9,7 @@ struct LocalizationAuditTests {
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let viewsURL = projectRoot.appendingPathComponent("StikDebug/Views", isDirectory: true)
+        let viewsURL = projectRoot.appendingPathComponent("StikDebug", isDirectory: true)
         let stringsURL = projectRoot.appendingPathComponent("StikDebug/en.lproj/Localizable.strings")
 
         let keyRegex = try NSRegularExpression(pattern: #"L10n\.(?:text|format)\(\"((?:\\.|[^\"\\])*)\""#)
@@ -18,7 +18,7 @@ struct LocalizationAuditTests {
         var viewKeys = Set<String>()
         let enumerator = FileManager.default.enumerator(at: viewsURL, includingPropertiesForKeys: nil)
         while let fileURL = enumerator?.nextObject() as? URL {
-            guard fileURL.pathExtension == "swift" else { continue }
+            guard ["Views", "Services", "Models", "Support", "ViewModels"].contains(fileURL.deletingLastPathComponent().lastPathComponent), fileURL.pathExtension == "swift" else { continue }
             let source = try String(contentsOf: fileURL, encoding: .utf8)
             let range = NSRange(source.startIndex..<source.endIndex, in: source)
             for match in keyRegex.matches(in: source, range: range) {
@@ -35,6 +35,11 @@ struct LocalizationAuditTests {
             englishKeys.insert(String(strings[keyRange]))
         }
 
+        let chinese = try String(contentsOf: projectRoot.appendingPathComponent("StikDebug/zh-Hant.lproj/Localizable.strings"), encoding: .utf8)
+        let chineseKeys = Set(stringsRegex.matches(in: chinese, range: NSRange(chinese.startIndex..<chinese.endIndex, in: chinese)).compactMap { match in
+            Range(match.range(at: 1), in: chinese).map { String(chinese[$0]) }
+        })
+        #expect(viewKeys.subtracting(chineseKeys).isEmpty)
         let missing = viewKeys.subtracting(englishKeys).sorted()
         #expect(!viewKeys.isEmpty)
         #expect(missing.isEmpty, "Missing English localization keys: \(missing.joined(separator: ", "))")

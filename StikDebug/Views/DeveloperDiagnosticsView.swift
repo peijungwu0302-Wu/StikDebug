@@ -249,7 +249,7 @@ struct DeveloperDiagnosticsView: View {
     }
 }
 
-private struct ShareActivityView: UIViewControllerRepresentable {
+struct ShareActivityView: UIViewControllerRepresentable {
     let activityItems: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

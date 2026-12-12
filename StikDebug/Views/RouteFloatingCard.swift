@@ -150,18 +150,16 @@ struct RouteFloatingCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        let progressTotal = PlaybackMath.completionDistance(total: model.geometry.totalDistance, mode: model.playbackMode)
-        let progressValue = progressTotal.isFinite ? playback.traveledDistance : playback.distanceWithinLap
+        let lap = LapProgress(distance: model.geometry.totalDistance, traveled: playback.traveledDistance,
+                              speed: playback.speedKmh, mode: model.playbackMode, state: playback.state)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                Text("\(playback.traveledDistance.formattedCardDistance) / \(model.geometry.totalDistance.formattedCardDistance)")
+                Text("\(lap.meters.formattedCardDistance) / \(model.geometry.totalDistance.formattedCardDistance)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                ProgressView(
-                    value: min(max(progressValue, 0), progressTotal.isFinite ? progressTotal : model.geometry.totalDistance),
-                    total: progressTotal.isFinite ? progressTotal : model.geometry.totalDistance
-                )
+                if let eta = lap.eta { Text(eta).font(.caption).monospacedDigit() }
+                ProgressView(value: lap.meters, total: max(1, model.geometry.totalDistance))
                 .tint(.blue)
                 .frame(minWidth: 120)
                 }
@@ -307,9 +305,9 @@ struct RouteFloatingCard: View {
                         .frame(minWidth: 70, minHeight: 44)
                     }
                     .buttonStyle(.plain)
+                    .speedOptions { if !isReconnecting { model.setPlaybackSpeed($0) } }
                     .disabled(isReconnecting)
                     .accessibilityLabel(L10n.text("播放速度"))
-                    .accessibilityHint(L10n.text("點一下編輯速度"))
                 }
                 Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
                     .buttonStyle(.bordered)

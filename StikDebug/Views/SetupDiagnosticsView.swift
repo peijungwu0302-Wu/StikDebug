@@ -102,7 +102,7 @@ struct SetupDiagnosticsView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section(L10n.text("介面與操作")) {
+                Section(L10n.text("進階相容性")) {
                     VStack(alignment: .leading, spacing: 6) {
                         Picker(L10n.text("地圖操作模式"), selection: $model.mapInteractionStyle) {
                             ForEach(MapInteractionStyle.allCases) { style in
@@ -110,15 +110,6 @@ struct SetupDiagnosticsView: View {
                             }
                         }
                         Text(model.mapInteractionStyle.detail)
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Picker(L10n.text("切換定位模式時"), selection: $model.modeSwitchConfirmation) {
-                            ForEach(ModeSwitchConfirmation.allCases) { conf in
-                                Text(conf.title).tag(conf)
-                            }
-                        }
-                        Text(model.modeSwitchConfirmation.detail)
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -134,6 +125,7 @@ struct SetupDiagnosticsView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
 
+                    NavigationLink(L10n.text("官方捷徑範本")) { ShortcutSetupView() }
                     Toggle(L10n.text("Apple 捷徑自動切換輔助 (Beta)"), isOn: $shortcutService.isShortcutAssistedEnabled)
 
                     if shortcutService.isShortcutAssistedEnabled {
@@ -222,15 +214,6 @@ struct SetupDiagnosticsView: View {
                 Section(L10n.text("背景播放")) {
                     Text(backgroundGuidance).font(.footnote)
                     Text(L10n.text("背景執行受 iOS 系統限制。強制結束 RouteLocation、重新啟動裝置、iOS 終止程序或系統層級錯誤都會停止播放。"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                Section(L10n.text("語言")) {
-                    Picker(L10n.text("介面語言"), selection: $appLanguage) {
-                        ForEach(AppLanguage.allCases) { language in
-                            Text(language.displayName).tag(language.rawValue)
-                        }
-                    }
-                    Text(L10n.text("繁體中文是預設語言；切換後會立即更新主要介面。"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section(L10n.text("隱私權")) {
@@ -648,7 +631,7 @@ struct SetupDiagnosticsView: View {
     }
 }
 
-private struct SigningAndRefreshSectionView: View {
+struct SigningAndRefreshSectionView: View {
     @ObservedObject var signingService: SigningStatusService
     @ObservedObject var diagnosticsStore: DeveloperDiagnosticsStore
     @ObservedObject var selfRefresh: SelfRefreshCoordinator
@@ -670,7 +653,7 @@ private struct SigningAndRefreshSectionView: View {
                 Text(signingService.remainingTimeFormatted)
                     .foregroundStyle(.secondary)
             }
-            if signingService.expirationFormatted != "無" {
+            if signingService.profileInfo != nil {
                 HStack {
                     Text(L10n.text("到期時間"))
                     Spacer()
@@ -696,37 +679,14 @@ private struct SigningAndRefreshSectionView: View {
                     .foregroundStyle(.blue)
             }
 
-            if selfRefresh.state.isBusy {
-                HStack {
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding(.trailing, 4)
-                    Text(selfRefresh.state.statusText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let err = selfRefresh.lastErrorMessage {
-                Text(err)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-
-            Button {
-                selfRefresh.startSelfRefresh(model: model)
-            } label: {
-                Label(L10n.text("重新整理 RouteLocation"), systemImage: "arrow.clockwise")
-            }
-            .disabled(selfRefresh.state.isBusy)
-
+            ShortcutRefreshControl(model: model, signing: signingService, refresh: selfRefresh)
             Button {
                 openSideStoreApp()
             } label: {
                 Label(L10n.text("在 SideStore 中重新整理"), systemImage: "arrow.up.forward.app")
             }
 
-            Text(L10n.text("手動重新整理僅續期目前安裝的 RouteLocation 簽名，不跨版本升級，也不會重新整理其他 App。建議在 Wi-Fi 並啟動 LocalDevVPN 的環境下執行。"))
+            Text(L10n.text("請在 SideStore 完成簽名。捷徑可能刷新所有 App，只有本 App 的描述檔期限延長才能確認續期。"))
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }

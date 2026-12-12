@@ -56,14 +56,13 @@ struct RouteEditorView: View {
                     Text(L10n.text("支援文字、CSV、JSON、GeoJSON、GPX 與 KML。"))
                         .font(.caption).foregroundStyle(.secondary)
                     if model.selectedCoordinate != nil { Button(L10n.text("加入地圖所選位置")) { model.addSelectedWaypoint() } }
+                    Button(L10n.text("反轉路線方向")) { model.reverseDraft() }.disabled(model.waypoints.count < 2 || model.isResolvingNavigation)
                     Button(L10n.text("全部清除"), role: .destructive) { showClearConfirmation = true }.disabled(model.waypoints.isEmpty)
                 }
 
                 Section(L10n.text("播放")) {
                     HStack {
-                        TextField(L10n.text("速度"), value: $model.speedKmh, format: .number)
-                            .keyboardType(.decimalPad)
-                            .focused($speedFieldFocused)
+                        SpeedInput(value: model.speedKmh, ownsKeyboard: false) { model.speedKmh = $0 }
                         Text("km/h").foregroundStyle(.secondary)
                     }
                     Picker(L10n.text("播放次數"), selection: $model.playbackMode) {

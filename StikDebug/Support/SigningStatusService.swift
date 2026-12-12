@@ -257,8 +257,10 @@ public final class SigningStatusService: ObservableObject {
             return L10n.text("無")
         }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_Hant_TW")
-        formatter.dateFormat = "M 月 d 日 HH:mm"
+        let language = UserDefaults.standard.string(forKey: AppLanguage.defaultsKey) ?? "zh-Hant"
+        formatter.locale = Locale(identifier: language + "-" + (Locale.current.region?.identifier ?? "TW"))
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
         return formatter.string(from: info.expirationDate)
     }
 

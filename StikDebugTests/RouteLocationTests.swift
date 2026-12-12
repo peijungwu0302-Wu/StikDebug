@@ -1640,6 +1640,7 @@ struct DeveloperDiagnosticsStoreTests {
                 "pairingKey": "SUPER_SECRET_PAIRING_CERT_12345",
                 "latitude": "25.033964",
                 "searchQuery": "Taipei 101",
+                "serviceName": "PrivatePhone", "endpoint": "192.0.2.12", "teamID": "PrivateTeam",
                 "nonSensitive": "public_data"
             ]
         )
@@ -1662,6 +1663,9 @@ struct DeveloperDiagnosticsStoreTests {
         #expect(jsonString.contains("[REDACTED_COORDINATE]"))
         #expect(!jsonString.contains("Taipei 101"))
         #expect(jsonString.contains("[REDACTED_SEARCH]"))
+        #expect(!jsonString.contains("PrivatePhone"))
+        #expect(!jsonString.contains("192.0.2.12"))
+        #expect(!jsonString.contains("PrivateTeam"))
         #expect(jsonString.contains("public_data"))
     }
 }

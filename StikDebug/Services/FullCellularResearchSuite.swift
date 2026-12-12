@@ -109,7 +109,7 @@ struct FullCellularResearchReport: Codable, Equatable, Identifiable, Sendable {
             details.append("  (none)")
         } else {
             for service in bonjourServices {
-                details.append("  \(service.serviceName) type=\(service.serviceType) domain=\(service.domain) port=\(service.port.map { String($0) } ?? "-") addresses=\(service.resolvedAddresses.joined(separator: ",")) interface=\(service.interfaceName ?? "-")")
+                details.append("  \(service.redactedServiceName) type=\(service.serviceType) domain=\(service.domain) port=\(service.port.map { String($0) } ?? "-") addresses=\(service.resolvedAddresses.joined(separator: ",")) interface=\(service.interfaceName ?? "-")")
             }
         }
         return details.joined(separator: "\n")

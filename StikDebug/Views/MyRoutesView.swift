@@ -10,6 +10,7 @@ struct MyRoutesView: View {
     @State private var showDeleteConfirmation = false
     @State private var showImporter = false
     @State private var showAdvancedEditor = false
+    @State private var sharing: RouteExchange?
     @State private var searchText = ""
     @State private var showingRecentlyUsed = false
 
@@ -77,6 +78,9 @@ struct MyRoutesView: View {
                 .accessibilityHint(model.isAnyRouteActive ? L10n.text("路線播放中，請先停止路線再編輯。") : "")
             }
         }
+        .sheet(item: $sharing) { item in
+            ShareActivityView(activityItems: [item.url]).onDisappear { try? FileManager.default.removeItem(at: item.url) }
+        }
         .sheet(item: $renamingRoute) { route in
             RouteRenameView(route: route, onRename: { name in
                 Task { await model.renameRoute(route, to: name) }
@@ -95,6 +99,10 @@ struct MyRoutesView: View {
             }
             Task { @MainActor in
                 do {
+                    if let saved = try await Task.detached(operation: { try RouteExchange.read(url) }).value {
+                        if await model.saveIndependentCopy(saved, importing: true) != nil { selectedTab = .map }
+                        return
+                    }
                     let values = try await Task.detached { try CoordinateImportParser.parse(url: url) }.value
                     guard await model.importSavedRoute(values) != nil else { return }
                     selectedTab = .map
@@ -173,6 +181,16 @@ struct MyRoutesView: View {
             Button(L10n.text("重新命名")) { renamingRoute = route }.tint(.blue)
         }
         .contextMenu {
+            Button(L10n.text("建立副本")) { Task { _ = await model.saveIndependentCopy(route) } }
+            Menu(L10n.text("匯出路線")) {
+                ForEach(["GPX", "JSON"], id: \.self) { format in
+                    Button(format) {
+                        do { sharing = try RouteExchange(route: route, asGPX: format == "GPX") }
+                        catch { model.presentedError = error.localizedDescription }
+                    }
+                }
+            }.disabled(route.navigationGeometryNeedsRecalculation)
+
             Button(L10n.text(model.pinnedQuickPlaybackRouteID == route.id ? "取消固定，使用自動挑選" : "固定為快捷播放路線")) {
                 model.pinQuickPlaybackRoute(model.pinnedQuickPlaybackRouteID == route.id ? nil : route)
             }

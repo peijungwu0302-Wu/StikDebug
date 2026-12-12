@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug. Please fill out the information below to help us fix it.
+        Never attach pairing files, raw diagnostics or personal coordinates. 請勿上傳配對檔、原始診斷或私人座標。 Please fill out the information below to help us fix it.
   - type: textarea
     id: description
     attributes:
@@ -49,7 +49,7 @@ body:
   - type: input
     id: app-version
     attributes:
-      label: StikDebug Version
+      label: RouteLocation Version
       placeholder: e.g. 1.0.0
     validations:
       required: true

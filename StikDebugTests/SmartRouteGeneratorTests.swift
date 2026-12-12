@@ -132,6 +132,13 @@ struct SmartRouteGeneratorTests {
         #expect(session.candidate?.id == id)
         #expect(session.error == nil)
         #expect(!session.isGenerating)
+        session.conditionsChanged()
+        #expect(session.candidate?.id == id)
+        await session.generate(center: a, options: SmartRouteOptions(targetDistance: 0)).value
+        #expect(session.error != nil)
+        #expect(session.candidate?.id == id)
+        session.cancel()
+        #expect(session.candidate?.id == id)
         session.invalidate()
         #expect(session.candidate == nil)
     }

@@ -1,5 +1,7 @@
 # RouteLocation
 
+iOS 17.4+ · AGPL-3.0 · [GitHub Releases](https://github.com/peijungwu0302-Wu/StikDebug/releases/latest)
+
 繁體中文 | [English](README.en.md)
 
 RouteLocation 是一款 iPhone 本機定位模擬與路線播放工具。你可以選擇座標或地點、在裝置上建立路線，並以自訂速度播放。RouteLocation 是 StikDebug 的 location-only 衍生版本；不需要帳號、自訂後端或雲端同步。
@@ -24,8 +26,26 @@ GitHub Releases 是各版本變更紀錄的正式來源。
 - 調整播放速度、暫停／繼續、有限或無限圈數，並在定位連線恢復時保留路線進度。
 - 在單點與路線播放間直接切換，不必先恢復真實位置。
 - 管理收藏地點、最近位置及已儲存路線。
-- 可選擇性顯示地圖 S2 網格；預設關閉，僅供地圖視覺參考，不參與定位或路線播放。
+- 可選擇性顯示地圖 S2 網格；未設定時預設開啟 Lv.17，保留既有偏好，僅供地圖視覺參考，不參與定位或路線播放。
 - 選擇繁體中文或英文、隨系統／淺色／深色外觀，以及只影響唯讀座標值的文字大小。
+
+## 路線規劃與播放
+
+在設定選擇完整版或精簡版。可固定已儲存路線供快速播放。長按速度套用常用值，或直接輸入數字。剩餘時間以本圈計算。反轉導航草稿後要重新計算。長按已儲存路線可建立副本或分享 GPX 軌跡、JSON 完整路線與播放設定。
+
+智慧路線使用 Apple 地圖。主要航點數為偏好，實際距離可能有誤差。山區道路資料不足可能產生失敗，這時保留先前候選，不補未驗證直線。請檢查後再套用，不會自動播放。
+
+## 官方捷徑範本
+
+加入兩個行動網路捷徑後，到連線與系統診斷確認名稱並在閒置時測試。刷新建議先用 **Sidestore Only Refresh**。匯入後請重新選擇本機 LocalDevVPN 和 SideStore 的全部刷新動作。開啟捷徑不代表續期成功，請以設定中的描述檔期限為準。提醒版會設定五天後的提醒，定時自動化請自行在捷徑 App 建立。
+
+- [RouteLocationDataOn](https://www.icloud.com/shortcuts/fb4edf9362fd4d858564f185ca0cb5ee)
+- [RouteLocationDataOff](https://www.icloud.com/shortcuts/1b57fd26b6914ba3b205be271641b7c7)
+- [Sidestore Only Refresh](https://www.icloud.com/shortcuts/b0b387c56a5b4fa7846b6a4b1895dea3)
+- [Sidestore刷新](https://www.icloud.com/shortcuts/b3c2464ab2e64ca99da73194efeb826a)
+- [每天早上五點執行Sidestore刷新](https://www.icloud.com/shortcuts/63c5148cef1d491dbb107e53115bedc5)
+
+請勿分享配對檔、原始日誌或私人路線。正式來源為 source.json，source-test.json 僅供測試。
 
 ## 需求
 
@@ -57,6 +77,7 @@ Developer Disk Image（DDI）是 Apple 開發者服務元件。RouteLocation 會
 也可在使用指南開啟「互動教學中心」，選擇快速開始、常用功能或連線疑難排解。教學會標出真正的操作入口，依實際 App 狀態推進；模擬、開始路線與恢復真實位置仍由你操作。每一步都能結束教學，已完成的模擬或資料不會因此還原。
 
 <p>
+  <em>v1.2.21 · Simulator</em><br>
   <img src="docs/images/guide/zh-Hant-topics.png" width="280" alt="使用指南：依想做的事情選擇教學主題">
   <img src="docs/images/guide/zh-Hant-setup.png" width="280" alt="第一次使用：配對檔案、LocalDevVPN 與準備檢查步驟">
 </p>

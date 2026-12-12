@@ -36,10 +36,10 @@ struct SettingsView: View {
                     HStack {
                         Text(L10n.text("預設速度 (km/h)"))
                         Spacer()
-                        TextField("18.6", value: $model.speedKmh, format: .number.precision(.fractionLength(1)))
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
+                        SpeedInput(value: model.speedKmh) { value in
+                            if model.isAnyRouteActive { model.setPlaybackSpeed(value) }
+                            else { model.speedKmh = value }
+                        }.disabled(playback.state == .reconnecting)
                     }
                     
                     Picker(L10n.text("切換定位模式時"), selection: $model.modeSwitchConfirmation) {
@@ -203,17 +203,24 @@ struct SettingsView: View {
                 }
                 
                 Section(L10n.text("簽名與更新")) {
-                    NavigationLink(L10n.text("SideStore 設定")) {
+                    NavigationLink {
                         Form {
-                            SigningAndRefreshSectionViewProxy(
-                                signingService: signingService,
-                                diagnosticsStore: diagnosticsStore,
-                                selfRefresh: selfRefresh,
-                                model: model
-                            )
+                            SigningAndRefreshSectionView(signingService: signingService, diagnosticsStore: diagnosticsStore,
+                                selfRefresh: selfRefresh, model: model, openSideStoreApp: ShortcutSetupView.openSideStore)
                         }
-                        .navigationTitle(L10n.text("簽名狀態與重新整理"))
+                        .navigationTitle(L10n.text("簽名與更新"))
+                    } label: {
+                        TimelineView(.periodic(from: .now, by: 60)) { time in
+                            VStack(alignment: .leading) {
+                                Text(L10n.text("SideStore 設定"))
+                                let warning = ExpiryWarning.evaluate(signingService.profileInfo?.expirationDate, now: time.date)
+                                if let message = warning.message {
+                                    Text(message).font(.footnote).foregroundStyle(warning == .soon ? Color.orange : Color.red)
+                                }
+                            }
+                        }
                     }
+                    NavigationLink(L10n.text("官方捷徑範本")) { ShortcutSetupView() }
                 }
                 
                 Section(L10n.text("關於 RouteLocation")) {
@@ -276,7 +283,7 @@ struct SettingsView: View {
         Pairing file: \(pairingLabel)
         Tunnel stage: \(tunnel.stage.rawValue)
         Tunnel connected: \(tunnel.isConnected)
-        Tunnel error: \(tunnel.lastErrorMessage ?? "none")
+        Tunnel error present: \(tunnel.lastErrorMessage != nil)
         Bootstrap available: \(tunnel.bootstrapAvailable)
         Location update health: \(dataPath.status.label)
         Consecutive location failures: \(dataPath.consecutiveLocationFailures)
@@ -374,7 +381,7 @@ private struct HealthSyncSettingsView: View {
     }
 }
 
-private struct RouteLocationSetupCheckView: View {
+struct RouteLocationSetupCheckView: View {
     @ObservedObject private var tunnel = TunnelManager.shared
     @ObservedObject private var monitor = ConnectionMonitor.shared
     @ObservedObject private var dataPath = LocationDataPathHealth.shared
@@ -472,49 +479,6 @@ private struct PairingSettingsSection: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .pairingFileImported)) { _ in
             pairingState = pairingPresent ? L10n.text("已存在") : L10n.text("缺少")
-        }
-    }
-}
-
-private struct SigningAndRefreshSectionViewProxy: View {
-    @ObservedObject var signingService: SigningStatusService
-    @ObservedObject var diagnosticsStore: DeveloperDiagnosticsStore
-    @ObservedObject var selfRefresh: SelfRefreshCoordinator
-    @ObservedObject var model: RouteLocationModel
-
-    var body: some View {
-        Section(L10n.text("簽名狀態與重新整理")) {
-            HStack {
-                Text(L10n.text("簽名狀態"))
-                Spacer()
-                Text(signingService.currentStatus.label)
-                    .foregroundStyle(signingService.currentStatus.color)
-            }
-            
-            Button {
-                selfRefresh.startSelfRefresh(model: model)
-            } label: {
-                Label(L10n.text("重新整理 RouteLocation"), systemImage: "arrow.clockwise")
-            }
-            .disabled(selfRefresh.state.isBusy)
-            
-            Button {
-                if let url = URL(string: "sidestore://"), UIApplication.shared.canOpenURL(url) {
-                    UIApplication.shared.open(url)
-                } else if let url = SideStoreSourceConfig.sideStoreDeepLinkURL {
-                    UIApplication.shared.open(url) { success in
-                        if !success {
-                            Task { @MainActor in
-                                ToastManager.shared.show(L10n.text("未偵測到 SideStore App。"), kind: .info)
-                            }
-                        }
-                    }
-                } else {
-                    ToastManager.shared.show(L10n.text("未偵測到 SideStore App。"), kind: .info)
-                }
-            } label: {
-                Label(L10n.text("在 SideStore 中開啟"), systemImage: "arrow.up.forward.app")
-            }
         }
     }
 }

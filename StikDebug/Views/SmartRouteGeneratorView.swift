@@ -47,13 +47,23 @@ struct SmartRouteGeneratorView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = SmartRouteGenerationSession()
     @State private var center: RouteCoordinate?
-    @State private var targetKilometers = 5.0
-    @State private var preferredCount = 8
-    @State private var speedKmh = 18.6
-    @State private var repeatMode = RoutePlaybackMode.infiniteLoop
-    @State private var transport = NavigationTransportMode.walking
+    @AppStorage("RouteLocation.smart.targetKilometers") private var targetKilometers = 5.0
+    @AppStorage("RouteLocation.smart.preferredCount") private var preferredCount = 8
+    @AppStorage("RouteLocation.smart.speedKmh") private var speedKmh = 18.6
+    @AppStorage("RouteLocation.smart.laps") private var laps = 0
+    @State private var generatedIdentity: String?
+    @State private var pendingIdentity: String?
+    @State private var customDistance = false
+    private var repeatMode: RoutePlaybackMode {
+        switch laps {
+        case 1: return .once
+        case 3, 5: return .finite(laps)
+        default: return .infiniteLoop
+        }
+    }
+    @AppStorage("RouteLocation.smart.transport") private var transport = NavigationTransportMode.walking
     @State private var originRole = SmartRouteOriginRole.start
-    @State private var kind = SmartRouteKind.loop
+    @AppStorage("RouteLocation.smart.kind") private var kind = SmartRouteKind.loop
     @State private var variation = 0
     @State private var showSearch = false
     @State private var showMapPicker = false
@@ -94,28 +104,55 @@ struct SmartRouteGeneratorView: View {
                             .accessibilityIdentifier("smartRoute.pickMap")
                     }
                     .buttonStyle(.borderless)
-                    Picker(L10n.text("位置用途"), selection: $originRole) {
-                        ForEach(SmartRouteOriginRole.allCases) { Text($0.title).tag($0) }
-                    }
+
                 }
                 Section(L10n.text("生成條件")) {
-                    Stepper(L10n.format("目標距離 %.1f 公里", targetKilometers), value: $targetKilometers, in: 0.5...50, step: 0.5)
+                    Menu(L10n.format("目標距離 %.1f 公里", targetKilometers)) {
+                        ForEach([1, 3, 5, 10], id: \.self) { km in
+                            Button("\(km) km") { targetKilometers = Double(km); customDistance = false }
+                        }
+                        Button(L10n.text("自訂距離")) { customDistance = true }
+                    }
+                    if customDistance || ![1.0, 3, 5, 10].contains(targetKilometers) {
+                        Stepper("\(targetKilometers.formatted()) km", value: $targetKilometers, in: 0.5...50, step: 0.5)
+                    }
                     Stepper(L10n.format("建議主要航點 %d 個", preferredCount), value: $preferredCount, in: 3...24)
                     Picker(L10n.text("交通方式"), selection: $transport) {
                         ForEach(NavigationTransportMode.allCases) { Text($0.title).tag($0) }
-                    }
-                    Picker(L10n.text("路線類型"), selection: $kind) {
-                        ForEach(SmartRouteKind.allCases) { Text($0.title).tag($0) }
                     }
                     Text(L10n.text("主要航點是編輯控制點，不是軌跡點上限；必要道路彎道會保留。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
+                    DisclosureGroup(L10n.text("進階設定")) {
+                        Picker(L10n.text("位置用途"), selection: $originRole) {
+                            ForEach(SmartRouteOriginRole.allCases) { Text($0.title).tag($0) }
+                        }
+                        Picker(L10n.text("路線類型"), selection: $kind) {
+                            ForEach(SmartRouteKind.allCases) { Text($0.title).tag($0) }
+                        }
+                        Stepper(value: $speedKmh, in: 0.1...300, step: 0.1) {
+                            HStack {
+                                SpeedInput(value: speedKmh) { speedKmh = $0 }
+                                Text("km/h")
+                            }
+                        }
+                        Picker(L10n.text("播放次數"), selection: $laps) {
+                            Text(L10n.text("無限循環")).tag(0)
+                            ForEach([1, 3, 5], id: \.self) { Text(L10n.format("%d 圈", $0)).tag($0) }
+                        }
+                        Button(L10n.text("恢復智慧路線預設值")) {
+                            targetKilometers = 5; preferredCount = 8; transport = .walking
+                            kind = .loop; speedKmh = 18.6; laps = 0; originRole = .start; customDistance = false
+                        }
+                    }
+                }
+                Section {
                     Button(session.candidate == nil ? L10n.text("產生道路路線") : L10n.text("重新產生")) {
                         guard let center else { return }
                         variation &+= 1
+                        pendingIdentity = inputIdentity
                         session.generate(center: center, options: options)
-                        savedRouteID = nil; saveStatus = nil
                     }
                     .accessibilityIdentifier("smartRoute.generate")
                     .disabled(center == nil || session.isGenerating || isSaving || !options.isValid)
@@ -137,7 +174,11 @@ struct SmartRouteGeneratorView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let candidate = session.candidate {
+                    if generatedIdentity != inputIdentity {
+                        Text(L10n.text("這是先前條件的路線，請重新產生後再套用。"))
+                    }
                     candidateSection(candidate)
+                        .disabled(session.isGenerating || generatedIdentity != inputIdentity)
                 }
             }
             .navigationTitle(L10n.text("智慧路線"))
@@ -161,7 +202,11 @@ struct SmartRouteGeneratorView: View {
                 Button(L10n.text("取消"), role: .cancel) {}
             }
             .onChange(of: inputIdentity) { _, _ in
-                session.invalidate(); savedRouteID = nil; saveStatus = nil
+                session.conditionsChanged()
+            }
+            .onChange(of: session.candidate?.id) { _, _ in
+                generatedIdentity = pendingIdentity
+                savedRouteID = nil; saveStatus = nil
             }
             .onChange(of: scenePhase) { _, phase in if phase != .active { session.cancel() } }
             .onDisappear { session.cancel() }
@@ -184,13 +229,6 @@ struct SmartRouteGeneratorView: View {
             Text(candidate.kind.title).foregroundStyle(.secondary)
             if candidate.usesRelaxedDistance {
                 Text(L10n.text("未找到 ±15% 內候選，本結果使用 ±20% 容差。")).font(.caption).foregroundStyle(.secondary)
-            }
-            Stepper(L10n.format("速度 %.1f km/h", speedKmh), value: $speedKmh, in: 0.1...300, step: 0.1)
-            Picker(L10n.text("播放次數"), selection: $repeatMode) {
-                Text(L10n.text("無限循環")).tag(RoutePlaybackMode.infiniteLoop)
-                Text(L10n.text("1 圈")).tag(RoutePlaybackMode.once)
-                Text(L10n.text("3 圈")).tag(RoutePlaybackMode.finite(3))
-                Text(L10n.text("5 圈")).tag(RoutePlaybackMode.finite(5))
             }
             Button(L10n.text("套用為路線草稿")) {
                 var route = savedRoute ?? candidate.savedRoute(name: routeName, speedKmh: speedKmh, playbackMode: repeatMode)

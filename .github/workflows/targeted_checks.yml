@@ -24,6 +24,8 @@ jobs:
           DEVICE_ID=$(python3 tools/select_test_simulator.py)
           xcodebuild test -project StikDebug.xcodeproj -scheme StikDebug \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:StikDebugTests/ExperienceTests \
+            -only-testing:StikDebugTests/LocalizationAuditTests \
             -only-testing:StikDebugTests/V1_2_27LayoutTests \
             -only-testing:StikDebugTests/SmartRouteGeneratorTests \
             -only-testing:StikDebugTests/SmartRouteIntegrationTests \

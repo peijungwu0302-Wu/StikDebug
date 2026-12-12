@@ -392,6 +392,38 @@ final class RouteLocationModel: ObservableObject {
         return true
     }
 
+    func reverseDraft() {
+        guard canMutateRouteDraft(notifyIfLocked: true), !isResolvingNavigation, waypoints.count > 1 else { return }
+        if isClosedLoop { waypoints = [waypoints[0]] + Array(waypoints.dropFirst().reversed()) }
+        else { waypoints.reverse() }
+        if routeMode == .navigation { geometry = RouteGeometry(coordinates: []) }
+        routeInputsChanged()
+    }
+
+    @discardableResult
+    func saveIndependentCopy(_ source: SavedRoute, importing: Bool = false) async -> SavedRoute? {
+        await acquirePersistenceMutation()
+        defer { releasePersistenceMutation() }
+        await waitForInitialPersistenceLoad()
+        guard !Task.isCancelled, !importing || canMutateRouteDraft(notifyIfLocked: true) else { return nil }
+        var copy = source
+        copy.id = UUID()
+        copy.lastUsedAt = nil
+        copy.isFavorite = false
+        copy.createdAt = .now
+        copy.updatedAt = copy.createdAt
+        copy.name = UniqueNameGenerator.makeUnique(base: source.name, existing: savedRoutes.map(\.name), fallback: L10n.text("新路線"))
+        do {
+            try await persistence.saveRoute(copy)
+            savedRoutes.append(copy)
+            if importing && !isAnyRouteActive { previewRoute(copy) }
+            return copy
+        } catch {
+            presentedError = L10n.format("無法匯入路線：%@", error.localizedDescription)
+            return nil
+        }
+    }
+
     func removeWaypoints(at offsets: IndexSet) {
         guard canMutateRouteDraft(notifyIfLocked: true) else { return }
         waypoints.remove(atOffsets: offsets)

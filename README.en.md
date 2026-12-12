@@ -1,5 +1,7 @@
 # RouteLocation
 
+iOS 17.4+ · AGPL-3.0 · [GitHub Releases](https://github.com/peijungwu0302-Wu/StikDebug/releases/latest)
+
 [繁體中文](README.md) | English
 
 RouteLocation is a local location-simulation and route-playback tool for iPhone. Choose a coordinate or place, build routes on the device, and play them at a custom speed. RouteLocation is a location-only derivative of StikDebug; it does not require an account, custom backend, or cloud sync.
@@ -24,8 +26,26 @@ GitHub Releases are the canonical changelog for each version.
 - Adjust playback speed, pause and resume, choose finite or infinite laps, and preserve route progress through location-connection recovery.
 - Switch directly between a single point and route playback without first restoring the real location.
 - Manage favorite places, recent locations, and saved routes.
-- Optionally display an S2 grid on the map. It is off by default and is a visual layer only; it does not participate in location or route playback.
+- Optionally display an S2 grid on the map. It defaults to Lv.17 when unset, preserves saved preferences, and is a visual layer only; it does not participate in location or route playback.
 - Choose Traditional Chinese or English, System / Light / Dark appearance, and a text-size preference that applies only to read-only coordinate values.
+
+## Planning and playback
+
+Choose Full or Compact in Settings. Pin a saved route for quick play. Hold the speed value for presets or enter a custom speed. Remaining time is per lap. Reverse a draft and recalculate navigation before playback. Long-press a saved route to duplicate it or share GPX (track) or JSON (full RouteLocation geometry and playback options).
+
+Smart routes use Apple Maps. Point counts are preferences and actual distance may vary. Mountain roads may be unavailable. Failure keeps the previous candidate without inventing straight segments. Review the result and explicitly apply it. Generation never starts playback.
+
+## Shortcut templates
+
+Add both cellular shortcuts and check their names in Connection & System Diagnostics. Test while idle. For refresh, start with **Sidestore Only Refresh**. Select your own LocalDevVPN and SideStore Refresh All action after import. A successful launch cannot verify renewal. Check the embedded profile expiry in Settings. The reminder template sets a date five days ahead. Configure daily automation yourself in Shortcuts.
+
+- [RouteLocationDataOn](https://www.icloud.com/shortcuts/fb4edf9362fd4d858564f185ca0cb5ee)
+- [RouteLocationDataOff](https://www.icloud.com/shortcuts/1b57fd26b6914ba3b205be271641b7c7)
+- [Sidestore Only Refresh](https://www.icloud.com/shortcuts/b0b387c56a5b4fa7846b6a4b1895dea3)
+- [Sidestore刷新](https://www.icloud.com/shortcuts/b3c2464ab2e64ca99da73194efeb826a)
+- [每天早上五點執行Sidestore刷新](https://www.icloud.com/shortcuts/63c5148cef1d491dbb107e53115bedc5)
+
+Never share pairing files, raw logs or private route exports. The official feed is source.json. source-test.json is for testing only.
 
 ## Requirements
 
@@ -57,6 +77,7 @@ For a refresher, open **Settings → User Guide** at any time. Choose setup, sin
 Open the **Interactive Tutorial Center** inside the guide for quick-start tasks, everyday features, and connection troubleshooting. Coaching highlights real controls and advances from actual app state. You still perform simulation, route start, and restore actions yourself. End any tutorial at any step; actions and saved data already completed are not rolled back.
 
 <p>
+  <em>v1.2.21 · Simulator</em><br>
   <img src="docs/images/guide/en-topics.png" width="280" alt="User Guide: choose a topic for the task you want to perform">
   <img src="docs/images/guide/en-setup.png" width="280" alt="Getting Started: pairing file, LocalDevVPN, and setup-check steps">
 </p>

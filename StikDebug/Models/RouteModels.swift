@@ -293,7 +293,7 @@ enum MapInteractionStyle: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .classic: return L10n.text("經典模式")
-        case .quickRoute: return L10n.text("快速路線 Beta")
+        case .quickRoute: return L10n.text("快速路線")
         }
     }
     var detail: String {

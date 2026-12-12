@@ -470,6 +470,10 @@ struct MapHomeView: View {
                 }
                 Text(L10n.text("點選地圖、搜尋或選擇我的最愛"))
                     .font(.footnote).foregroundStyle(.secondary)
+                if !model.connectionMonitor.effectiveTunnelHealthy {
+                    NavigationLink(L10n.text("RouteLocation 使用準備")) { RouteLocationSetupCheckView() }
+                        .frame(minHeight: 44)
+                }
                 if !isCompact { quickPlaybackShortcut }
             }
             .padding(12)
@@ -560,6 +564,7 @@ struct MapHomeView: View {
                             .keyboardType(.decimalPad).focused($isSpeedFieldFocused).frame(width: 58)
                             .textFieldStyle(.roundedBorder).disabled(playback.state == .reconnecting)
                             .onSubmit(commitPlanningSpeedEdit)
+                            .speedOptions { isSpeedFieldFocused = false; model.speedKmh = $0 }
                             .accessibilityLabel(L10n.text("播放速度"))
                         Button { model.adjustPlaybackSpeed(by: 0.1) } label: { Image(systemName: "plus") }
                             .buttonStyle(.bordered).frame(minWidth: 44, minHeight: 44)
@@ -602,6 +607,7 @@ struct MapHomeView: View {
                         Spacer()
                         Menu {
                             Button(L10n.text("編輯")) { showRouteEditor = true }
+                            Button(L10n.text("反轉路線方向")) { model.reverseDraft() }.disabled(model.waypoints.count < 2 || model.isResolvingNavigation)
                             Button(L10n.text("清除路線"), role: .destructive) { showClearDraftAlert = true }
                             Button(L10n.text("我的路線")) { showFavoriteRoutePicker = true }
                         } label: {
