@@ -15,6 +15,24 @@
       "tintColor": "#007AFF",
       "versions": [
         {
+          "version": "1.2.28",
+          "date": "2026-12-12",
+          "size": 7323384,
+          "downloadURL": "https://github.com/peijungwu0302-Wu/StikDebug/releases/download/routelocation-v1.2.28/RouteLocation-v1.2.28-unsigned.ipa",
+          "localizedDescription": "RouteLocation v1.2.28 長按速度即可套用常用速度，播放卡顯示本圈剩餘時間。智慧路線會記住偏好，重新產生失敗時保留上次候選。新增反轉草稿、複製路線、GPX 與 JSON 分享、簽名到期提示及捷徑設定指引。 / Hold the speed value for presets and check the remaining time per lap. Smart routes remember preferences and retain the last candidate if regeneration fails. Reverse drafts, duplicate routes, share GPX or JSON, and find signing reminders and shortcut setup in Settings.",
+          "minOSVersion": "17.4",
+          "appPermissions": {
+            "entitlements": [
+              "com.apple.developer.networking.networkextension"
+            ],
+            "privacy": {
+              "NSLocationAlwaysAndWhenInUseUsageDescription": "用於路線播放時在背景持續傳送開發者位置模擬訊號。",
+              "NSHealthShareUsageDescription": "用於讀取 Apple 健康步數權限與狀態。",
+              "NSHealthUpdateUsageDescription": "用於在路線播放時將模擬運動步數寫入 Apple 健康。"
+            }
+          }
+        },
+        {
           "version": "1.2.27",
           "date": "2026-10-25",
           "size": 7263209,
