@@ -1,6 +1,12 @@
 import SwiftUI
 import MapKit
 
+extension SavedRoute {
+    func differsFromPlayback(speed: Double, mode: RoutePlaybackMode) -> Bool {
+        abs(preferredSpeedKmh - speed) > 0.0001 || playbackMode != mode
+    }
+}
+
 struct SmartRouteSeed: Identifiable {
     let id = UUID()
     var coordinate: RouteCoordinate?
@@ -258,7 +264,7 @@ struct SmartRouteGeneratorView: View {
                     Button(L10n.text("收藏目前路線")) { saveAsFavorite = true; showSave = true }
                 }.disabled(isSaving)
             }
-            if let savedRoute, abs(savedRoute.preferredSpeedKmh - speedKmh) > 0.0001 || savedRoute.playbackMode != repeatMode {
+            if let savedRoute, savedRoute.differsFromPlayback(speed: speedKmh, mode: repeatMode) {
                 Text(L10n.text("路線已儲存，播放設定有變更。")).font(.caption)
                 Button(L10n.text("另存新路線")) { saveAsFavorite = false; showSave = true }
                     .disabled(isSaving)

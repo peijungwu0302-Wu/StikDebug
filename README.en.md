@@ -72,7 +72,7 @@ Normal location use does not require DDI to be mounted first. If the device chan
 
 ## On-demand User Guide
 
-For a refresher, open **Settings → User Guide** at any time. Choose setup, single-point location, coordinate input, routes, favorites, connection recovery, or Health Sync. Reading the guide does not start simulation or change your settings.
+For a refresher, open **Settings → User Guide** at any time. Choose setup, single-point location, coordinate input, routes, smart routes and sharing, favorites, connection recovery, or Health Sync. Reading the guide does not start simulation or change your settings.
 
 Open the **Interactive Tutorial Center** inside the guide for quick-start tasks, everyday features, and connection troubleshooting. Coaching highlights real controls and advances from actual app state. You still perform simulation, route start, and restore actions yourself. End any tutorial at any step; actions and saved data already completed are not rolled back.
 
@@ -102,7 +102,7 @@ Select or enter a coordinate on the map, then tap **Simulate Here**. If a single
 
 After previewing, tap Simulate Here on the place card, or choose Simulate Now directly in the input window. Touch and hold the speed for presets. Actual smart route distance depends on roads. Save a copy after changing speed or laps to keep both versions.
 
-Check endpoints before sharing. JSON keeps settings and geometry, GPX shares a track, and the waypoint editor takes only coordinates. After running the refresh shortcut, return to the app to verify that the signing expiry was extended.
+Imports are limited to 16 MiB per file. Check endpoints before sharing. JSON keeps settings and geometry, GPX shares a track, and the waypoint editor takes only coordinates. After running the refresh shortcut, return to the app to verify that the signing expiry was extended.
 
 ## Favorites and My
 

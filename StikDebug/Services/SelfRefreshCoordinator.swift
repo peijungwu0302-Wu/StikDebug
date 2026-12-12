@@ -239,6 +239,12 @@ final class SelfRefreshCoordinator: ObservableObject {
         guard let data = try? JSONEncoder().encode(pending) else { return nil }
         UserDefaults.standard.set(data, forKey: Self.pendingVerificationKey)
         state = .verificationPending
+        verificationTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) }
+            catch { return }
+            guard let self, self.pendingVerification?.operationId == pending.operationId else { return }
+            self.state = .unconfirmed
+        }
         DeveloperDiagnosticsStore.shared.record(
             category: .lifecycle,
             action: "self_refresh_pending_verification",

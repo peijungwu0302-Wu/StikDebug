@@ -294,11 +294,9 @@ final class DeveloperDiagnosticsStore: ObservableObject {
                 "id": event.id.uuidString,
                 "timestamp": ISO8601DateFormatter().string(from: event.timestamp),
                 "category": event.category.rawValue,
-                "action": event.action
+                "action": event.action.range(of: #"^[A-Za-z][A-Za-z0-9_]{1,79}$"#, options: .regularExpression) == nil
+                    ? "REDACTED_ACTION" : event.action
             ]
-            if let sid = event.sessionId {
-                dict["sessionId"] = String(sid.prefix(8))
-            }
             var safeDetails: [String: String] = [:]
             for (k, v) in event.details {
                 let lowerKey = k.lowercased()
@@ -355,7 +353,7 @@ final class DeveloperDiagnosticsStore: ObservableObject {
 
         do {
             let data = try JSONSerialization.data(withJSONObject: reportDict, options: [.prettyPrinted, .sortedKeys])
-            try data.write(to: fileURL, options: .atomic)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
             return fileURL
         } catch {
             return nil

@@ -15,6 +15,7 @@ struct SetupDiagnosticsView: View {
     @ObservedObject private var selfRefresh = SelfRefreshCoordinator.shared
     @State private var showPairingImporter = false
     @State private var showDeletePairingConfirm = false
+    @State private var pairingCheckID = UUID()
     @State private var pairingState: PairingDiagnosticState = .checking
     @State private var diagnosticInfo: DiagnosticInfo?
     @State private var showManualStepEntry = false
@@ -23,7 +24,7 @@ struct SetupDiagnosticsView: View {
     @State private var versionTapCount = 0
     @AppStorage(AppLanguage.defaultsKey) private var appLanguage = AppLanguage.traditionalChinese.rawValue
 
-    private var pairingPresent: Bool { FileManager.default.fileExists(atPath: PairingFileStore.prepareURL().path) }
+    private var pairingPresent: Bool { FileManager.default.fileExists(atPath: PairingFileStore.url.path) }
 
     var body: some View {
         NavigationStack {
@@ -65,7 +66,7 @@ struct SetupDiagnosticsView: View {
                     Button(L10n.text(pairingPresent ? "更換配對檔案" : "匯入配對檔案")) {
                         showPairingImporter = true
                     }
-                    if pairingPresent {
+                    if pairingPresent || PairingFileStore.removalPending {
                         Button(L10n.text("移除配對檔案"), role: .destructive) {
                             showDeletePairingConfirm = true
                         }
@@ -338,6 +339,7 @@ struct SetupDiagnosticsView: View {
                 do {
                     try PairingFileStore.remove()
                 } catch {
+                    refreshPairingState()
                     ToastManager.shared.show(L10n.text("配對檔未完全移除，請解鎖裝置後重試。"), kind: .error)
                     return
                 }
@@ -603,12 +605,17 @@ struct SetupDiagnosticsView: View {
     }
 
     private func refreshPairingState() {
-        guard pairingPresent else { pairingState = .missing; return }
+        pairingCheckID = UUID()
+        let checkID = pairingCheckID
+        guard !PairingFileStore.removalPending else { pairingState = .incomplete; return }
         pairingState = .checking
         Task.detached {
             let validation = PairingFileStore.validateCurrentPairing()
             let valid = validation.isValid && isPairing()
-            await MainActor.run { pairingState = valid ? .present : .invalid }
+            await MainActor.run {
+                guard checkID == pairingCheckID else { return }
+                pairingState = pairingPresent ? (valid ? .present : .invalid) : .missing
+            }
         }
     }
 
@@ -704,13 +711,14 @@ private struct DiagnosticInfo: Identifiable {
 }
 
 private enum PairingDiagnosticState {
-    case checking, present, missing, invalid
+    case checking, present, missing, invalid, incomplete
 
     var label: String {
         switch self {
         case .checking: return L10n.text("檢查中")
         case .present: return L10n.text("已存在")
         case .missing: return L10n.text("缺少")
+        case .incomplete: return L10n.text("移除未完成")
         case .invalid: return L10n.text("無效／錯誤")
         }
     }

@@ -61,10 +61,21 @@ enum CoordinateImportParser {
         UTType(filenameExtension: "geojson", conformingTo: .json) ?? .json
     ]
 
+    static func readFile(_ url: URL, maxBytes: Int = 16 * 1024 * 1024) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while let chunk = try handle.read(upToCount: min(65536, maxBytes - data.count + 1)), !chunk.isEmpty {
+            guard chunk.count <= maxBytes - data.count else { throw CocoaError(.fileReadTooLarge) }
+            data.append(chunk)
+        }
+        return data
+    }
+
     static func parse(url: URL) throws -> [RouteCoordinate] {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
+        let data = try readFile(url)
         guard !data.isEmpty else { throw CoordinateImportError.emptyInput }
         let ext = url.pathExtension.lowercased()
         guard ["txt", "csv", "tsv", "json", "geojson", "xml", "gpx", "kml", ""].contains(ext) else {
@@ -145,7 +156,11 @@ enum CoordinateImportParser {
 
     private static func collectJSON(_ object: Any, geoJSONOrder: Bool, into result: inout [RouteCoordinate]) {
         if let dictionary = object as? [String: Any] {
-            let normalized = Dictionary(uniqueKeysWithValues: dictionary.map { ($0.key.lowercased(), $0.value) })
+            // Reject ambiguous fields without trapping on case-folded duplicate keys.
+            var normalized: [String: Any] = [:]
+            for (key, value) in dictionary {
+                guard normalized.updateValue(value, forKey: key.lowercased()) == nil else { return }
+            }
             if let lat = number(normalized["latitude"] ?? normalized["lat"]),
                let lon = number(normalized["longitude"] ?? normalized["lon"] ?? normalized["lng"]) {
                 let coordinate = RouteCoordinate(latitude: lat, longitude: lon)

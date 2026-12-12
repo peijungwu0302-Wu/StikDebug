@@ -33,7 +33,7 @@ struct RouteExchange: Identifiable {
         guard url.pathExtension.lowercased() == "json" else { return nil }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        return try decode(Data(contentsOf: url))
+        return try decode(CoordinateImportParser.readFile(url))
     }
 
     static func gpx(_ route: SavedRoute) -> String {

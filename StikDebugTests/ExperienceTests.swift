@@ -3,6 +3,23 @@ import Testing
 @testable import RouteLocation
 
 struct ExperienceTests {
+    @Test func importReadIsBoundedAndNeverTruncates() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = Data(repeating: 1, count: 65537)
+        try bytes.write(to: file)
+        let result = try CoordinateImportParser.readFile(file, maxBytes: bytes.count)
+        #expect(result == bytes)
+        #expect(throws: CocoaError.self) {
+            _ = try CoordinateImportParser.readFile(file, maxBytes: bytes.count - 1)
+        }
+    }
+
+    @Test func duplicateCaseKeysDoNotCrashTheImporter() throws {
+        let points = try CoordinateImportParser.parseInline(#"[{"lat":1,"LAT":2,"lon":3},{"lat":25,"lon":121}]"#)
+        #expect(points == [RouteCoordinate(latitude: 25, longitude: 121)])
+    }
+
     @MainActor @Test func draftStepFollowsTypedSpeedInsteadOfPreviousEngineSpeed() {
         let model = RouteLocationModel()
         let original = model.speedKmh
@@ -137,6 +154,9 @@ struct ExperienceTests {
         #expect(imported.waypoints == route.waypoints)
         #expect(imported.preferredSpeedKmh == route.preferredSpeedKmh)
         #expect(imported.playbackMode == .finite(3))
+        #expect(!imported.differsFromPlayback(speed: 18.6, mode: .finite(3)))
+        #expect(imported.differsFromPlayback(speed: 5, mode: .finite(3)))
+        #expect(imported.differsFromPlayback(speed: 18.6, mode: .once))
         #expect(RouteExchange.gpx(route).contains("&lt;A&amp;B&gt;"))
         #expect(RouteExchange.gpx(route).components(separatedBy: "<trkpt ").count == 5)
         let saved = await model.saveIndependentCopy(route)
