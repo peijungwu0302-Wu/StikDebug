@@ -69,6 +69,11 @@ struct SelfRefreshPendingVerification: Codable, Equatable, Sendable {
     let beforeExpiration: Date
     let expectedVersion: String
     let requestedAt: Date
+
+    func confirmsRenewal(expiration: Date?, version: String?) -> Bool {
+        guard let expiration, let version, version != "unknown", version == expectedVersion else { return false }
+        return expiration > beforeExpiration && expiration > requestedAt
+    }
 }
 
 @MainActor
@@ -236,7 +241,7 @@ final class SelfRefreshCoordinator: ObservableObject {
             return
         }
 
-        if currentInfo.expirationDate > pending.beforeExpiration {
+        if pending.confirmsRenewal(expiration: currentInfo.expirationDate, version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) {
             let msg = L10n.format("✓ RouteLocation 已成功重新整理！新期限：%@。", SigningStatusService.shared.remainingFormatted)
             state = .success(message: msg)
             DeveloperDiagnosticsStore.shared.record(

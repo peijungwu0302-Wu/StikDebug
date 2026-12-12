@@ -24,6 +24,16 @@ struct ExperienceTests {
         #expect(lap(5000, .infiniteLoop, .running).meters == 0)
     }
 
+    @Test func renewalRequiresEvidenceFromTheSameVersion() {
+        let now = Date(timeIntervalSince1970: 100)
+        let item = SelfRefreshPendingVerification(operationId: "test", beforeExpiration: now,
+                                                  expectedVersion: "1", requestedAt: now)
+        #expect(!item.confirmsRenewal(expiration: nil, version: "1"))
+        #expect(!item.confirmsRenewal(expiration: now, version: "1"))
+        #expect(!item.confirmsRenewal(expiration: now.addingTimeInterval(60), version: "2"))
+        #expect(item.confirmsRenewal(expiration: now.addingTimeInterval(60), version: "1"))
+    }
+
     @Test func expiryAndShortcutIdentity() throws {
         let now = Date(timeIntervalSince1970: 1)
         #expect(ExpiryWarning.evaluate(nil, now: now) == .unknown)
